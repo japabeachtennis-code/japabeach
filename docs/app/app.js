@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s), M = window.Motor, T = window.Temporada
 const N = window.Nuvem, COMO = N.admin && sessionStorage.getItem('visao') === 'atleta', ADM = N.admin && !COMO, EU = N.user.uid, ARENA = '17997836868';
 let eu = null, meus = {}, soltaMeus = {}, euPronto = ADM;
 // O atleta só enxerga os botões desta lista; as regras do banco recusam o resto de qualquer forma.
-const LIVRE = new Set(['inicio', 'secao', 'evento', 'aba', 'cat', 'catRank', 'passo', 'pessoaRank', 'fechar', 'sim', 'copiar', 'perfil', 'sair', 'inscrever', 'pagarEu', 'cancelaEu', 'tiraFoto', 'excluirConta', 'visao', 'avisos', 'abreAviso', 'ligaPush', 'desligaPush', 'depoisPush']);
+const LIVRE = new Set(['inicio', 'secao', 'evento', 'aba', 'cat', 'catRank', 'passo', 'pessoaRank', 'fechar', 'sim', 'copiar', 'perfil', 'sair', 'inscrever', 'pagarEu', 'cancelaEu', 'tiraFoto', 'excluirConta', 'visao', 'avisos', 'abreAviso', 'ligaPush', 'desligaPush', 'depoisPush', 'entrarCat']);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const novoId = () => 'x' + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join('');
 const p2 = n => String(n).padStart(2, '0');
@@ -39,7 +39,7 @@ const ABAS = [['inscritos', 'Inscritos'], ['quadras', 'Quadras'], ['jogos', 'Jog
 const SECAO = { S: 'super', T: 'torneios', R: 'temporada' };
 const tipo = (e = ev) => e?.tipo || 'S';
 const tipoNovo = () => rota.t === 'torneios' ? 'T' : rota.t === 'temporada' ? 'R' : 'S';
-const NOVO = { S: 'Criar Super', T: 'Criar torneio', R: 'Criar etapa' };
+const NOVO = { S: 'Criar grupo', T: 'Criar torneio', R: 'Criar etapa' };
 const etapa = (e = ev) => tipo(e) === 'R';
 // Verdadeiro quando se joga em dupla fixa: todo Torneio e a etapa que não for individual.
 const emDupla = (t, fmt) => t === 'T' || (t === 'R' && !!fmt && fmt !== 'ind');
@@ -180,7 +180,7 @@ const avatares = i => i.n1 ? `<i class="avs">${avatar(pessoas[i.pid], i.n1)}${av
 function pinta() {
   const semEvento = rota.t !== 'evento' || !ev;
   $('#topo').innerHTML = `${COMO ? '<div class="visao"><div class="in lin esp"><span>Você está vendo como atleta.</span><button class="btn b" data-a="visao">Voltar para organizador</button></div></div>' : ''}<div class="logo"><div class="in"><button data-a="inicio" aria-label="Início"><img src="logo.png" alt="Japa Beach e Bar" width="420" height="252"></button>
-    ${estado === 'ok' ? (semEvento ? (ADM ? '<div class="lin"><button class="lk" data-a="cadastros">Cadastros</button><button class="lk" data-a="sair">Sair</button></div>' : `<div class="lin">${sino()}<button class="lk eu" data-a="perfil">${avatar(eu, eu?.nome || '')}<span>Meu perfil</span></button></div>`) : !ADM ? `<div class="lin">${sino()}<button class="lk" data-a="inicio">Todos os eventos</button></div>` : `<button class="lk" data-a="secao" data-x="${SECAO[tipo()]}">${{ S: 'Todos os Supers', T: 'Todos os torneios', R: 'Voltar ao ranking' }[tipo()]}</button>`) : ''}</div></div>` + (estado !== 'ok' ? '' : semEvento ? topoInicio() : topoEvento());
+    ${estado === 'ok' ? (semEvento ? (ADM ? '<div class="lin"><button class="lk" data-a="cadastros">Cadastros</button><button class="lk" data-a="sair">Sair</button></div>' : `<div class="lin">${sino()}<button class="lk eu" data-a="perfil">${avatar(eu, eu?.nome || '')}<span>Meu perfil</span></button></div>`) : !ADM ? `<div class="lin">${sino()}<button class="lk" data-a="inicio">Todos os eventos</button></div>` : `<button class="lk" data-a="secao" data-x="${SECAO[tipo()]}">${{ S: 'Todos os grupos', T: 'Todos os torneios', R: 'Voltar ao ranking' }[tipo()]}</button>`) : ''}</div></div>` + (estado !== 'ok' ? '' : semEvento ? topoInicio() : topoEvento());
   if (estado !== 'ok') {
     vistaChave = ''; $('#v').innerHTML = `<p class="vazio">${{ carregando: 'Carregando os eventos…', demora: 'Está demorando para carregar. Confira a internet: a tela aparece sozinha quando a conexão voltar.',
       fechado: 'Esta tela é só dos organizadores do Japa Beach Tennis. Para entrar, o dono precisa convidar você como editor.', erro: 'Não consegui abrir os dados. Confira a internet, feche e abra de novo.' }[estado]}</p>`;
@@ -202,14 +202,14 @@ const topoInicio = () => rota.t === 'inicio' ? `<div class="faixa"><div class="i
   : `<div class="faixa"><div class="in lin esp"><h1>${{ cadastros: 'Cadastros', temporada: `Ranking ${T.periodo(cfg().meses, passo, new Date()).nome}`, super: 'Super 8', torneios: 'Torneios' }[rota.t]}</h1><div class="lin">${rota.t === 'cadastros' ? '' : `<button class="btn" data-a="novo">${NOVO[tipoNovo()]}</button>`}<button class="btn b" data-a="inicio">Voltar ao início</button></div></div></div>`;
 function topoEvento() {
   const js = lista(), f = js.filter(j => j.res).length;
-  return `<div class="faixa"><div class="in"><div class="lin esp"><h1>${h(ev.nome)}</h1><div class="lin"><button class="btn b" data-a="editar">Editar evento</button>${ADM ? '<button class="btn b" data-a="visao">Ver como atleta</button>' : ''}</div></div>
+  return `<div class="faixa"><div class="in"><div class="lin esp"><h1>${h(ev.nome)}</h1><div class="lin"><button class="btn b" data-a="editar">${tipo() === 'S' ? 'Editar grupo' : 'Editar evento'}</button>${ADM ? '<button class="btn b" data-a="visao">Ver como atleta</button>' : ''}</div></div>
     <p>${dataBR(ev.data)}, ${h(ev.hora)}. ${plural(ev.quadras, 'quadra', 'quadras')}, set até ${ev.games} games. ${js.length ? `${f} de ${js.length} jogos feitos.` : ''}</p></div></div>
     <nav aria-label="Partes do evento"><div class="in">${ABAS.map(([k, n]) => [k, tor() && k === 'classificacao' ? 'Tabela' : !ADM && k === 'inscritos' ? 'Inscrição' : n]).map(([k, n]) => `<button data-a="aba" data-x="${k}" aria-current="${rota.aba === k}">${n}</button>`).join('')}</div></nav>`;
 }
-const cartaoEv = (e, comTipo) => `<button class="ev" data-a="evento" data-x="${h(e.id)}"><b>${h(e.nome)}</b><span>${comTipo === true ? { S: 'Super 8. ', T: 'Torneio. ', R: 'Ranking. ' }[tipo(e)] : ''}${dataBR(e.data)}, ${h(e.hora)}</span><span>${(n => n ? plural(n, 'categoria sorteada', 'categorias sorteadas') : 'Recebendo inscrições')(Object.values(e.draws).filter(Boolean).length)}</span></button>`;
+const cartaoEv = (e, comTipo) => `<button class="ev" data-a="evento" data-x="${h(e.id)}"><b>${h(e.nome)}</b><span>${comTipo === true ? { S: 'Super 8. ', T: 'Torneio. ', R: 'Ranking. ' }[tipo(e)] : ''}${dataBR(e.data)}, ${h(e.hora)}</span>${tipo(e) === 'S' && e.abertas ? `<span>${abertas(e).map(nomeCat).join(', ')}</span>` : ''}<span>${(n => n ? plural(n, 'categoria sorteada', 'categorias sorteadas') : 'Recebendo inscrições')(Object.values(e.draws).filter(Boolean).length)}</span></button>`;
 function telaInicio() {
   const hoje = hojeISO(), prox = eventos.filter(e => e.data >= hoje).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)).slice(0, 6), quantos = t => eventos.filter(e => tipo(e) === t).length;
-  return `<div class="tres">${[['super', 'Super 8', 'Inscrição individual, de 4 a 24 pessoas. O parceiro muda a cada rodada.', (n => n ? plural(n, 'evento', 'eventos') : 'Nenhum evento ainda')(quantos('S'))],
+  return `<div class="tres">${[['super', 'Super 8', 'Inscrição individual, de 4 a 24 pessoas. O parceiro muda a cada rodada.', (n => n ? plural(n, 'grupo', 'grupos') : 'Nenhum grupo ainda')(quantos('S'))],
     ['temporada', 'Ranking', 'Etapas próprias, com pontos somados por categoria.', (n => n ? plural(n, 'etapa', 'etapas') : 'Nenhuma etapa ainda')(quantos('R'))],
     ['torneios', 'Torneio', 'Duplas inscritas juntas, com grupos e mata-mata.', (n => n ? plural(n, 'torneio', 'torneios') : 'Nenhum torneio ainda')(quantos('T'))]]
     .map(([k, n, d, s]) => `<button data-a="secao" data-x="${k}"><b>${n}</b><span>${d}</span><small>${s}</small></button>`).join('')}</div>
@@ -219,7 +219,7 @@ function telaLista() {
   const t = rota.t === 'torneios', l = eventos.filter(e => tipo(e) === tipoNovo());
   return l.length ? `<div class="evs">${l.map(e => cartaoEv(e)).join('')}</div>`
     : t ? '<div class="sorteio"><h2>Crie o primeiro torneio</h2><p>As duplas se inscrevem juntas. O aplicativo sorteia os grupos, monta o mata-mata e chama os jogos para as quadras.</p><div class="lin"><button class="btn" data-a="novo">Criar torneio</button><button class="btn b" data-a="exemploT">Ver um exemplo pronto</button></div></div>'
-    : '<div class="sorteio"><h2>Crie o primeiro Super</h2><p>Funciona com 4 a 24 pessoas inscritas uma a uma. O sorteio troca os parceiros a cada rodada e a classificação é individual.</p><div class="lin"><button class="btn" data-a="novo">Criar Super</button><button class="btn b" data-a="exemplo">Ver um exemplo pronto</button></div></div>';
+    : '<div class="sorteio"><h2>Crie o primeiro grupo</h2><p>Dê um nome ao grupo, escolha a categoria e abra a inscrição. Funciona com 4 a 24 pessoas inscritas uma a uma. O sorteio troca os parceiros a cada rodada e a classificação é individual.</p><div class="lin"><button class="btn" data-a="novo">Criar grupo</button><button class="btn b" data-a="exemplo">Ver um exemplo pronto</button></div></div>';
 }
 
 // ---------- telas do atleta ----------
@@ -365,22 +365,29 @@ async function enviaAvisos() {
 
 function inicioAtleta() {
   const l = proximos(), meu = l.filter(e => valendo(e).length), ant = eventos.filter(e => e.data < hojeISO()).slice(0, 12);
-  const opcao = (t, n, d, vazio) => { const q = l.filter(e => tipo(e) === t).length; return `<button data-a="secao" data-x="${SECAO[t]}"><b>${n}</b><span>${d}</span><small>${q ? plural(q, 'próximo evento', 'próximos eventos') : vazio}</small></button>`; };
+  const opcao = (t, n, d, vazio) => { const q = l.filter(e => tipo(e) === t).length; return `<button data-a="secao" data-x="${SECAO[t]}"><b>${n}</b><span>${d}</span><small>${q ? t === 'S' ? plural(q, 'grupo', 'grupos') : plural(q, 'próximo evento', 'próximos eventos') : vazio}</small></button>`; };
   return `${eu ? '' : '<div class="sorteio"><h2>Complete o seu cadastro</h2><p>Falta pouco: nome, telefone e CPF. A foto é opcional.</p><div><button class="btn" data-a="perfil">Preencher cadastro</button></div></div>'}
     ${meu.filter(e => e.data === hojeISO()).map(e => telaMeus(e, true)).join('')}
-    ${convitePush()}<div class="tres">${opcao('S', 'Super 8', 'Inscrição individual, com um parceiro diferente a cada rodada.', 'Nenhum Super 8 marcado agora')}${opcao('R', 'Ranking', 'Etapas que valem pontos e a classificação de cada categoria.', 'Ver a classificação')}${opcao('T', 'Torneios', 'Inscrição em dupla, com grupos e mata-mata.', 'Nenhum torneio marcado agora')}</div>
+    ${convitePush()}<div class="tres">${opcao('S', 'Super 8', 'Escolha o grupo e a categoria. A inscrição é individual e o parceiro muda a cada rodada.', 'Nenhum grupo aberto agora')}${opcao('R', 'Ranking', 'Etapas que valem pontos e a classificação de cada categoria.', 'Ver a classificação')}${opcao('T', 'Torneios', 'Inscrição em dupla, com grupos e mata-mata.', 'Nenhum torneio marcado agora')}</div>
     ${meu.filter(e => e.data !== hojeISO()).map(e => telaMeus(e, true)).join('')}
     ${meu.length ? `<h2>Minhas inscrições</h2><div class="evs">${meu.map(cartaoAt).join('')}</div>` : ''}
     <h2>${meu.length ? 'Outros eventos' : 'Próximos eventos'}</h2>${l.length > meu.length ? `<div class="evs">${l.filter(e => !meu.includes(e)).map(cartaoAt).join('')}</div>` : `<p class="vazio">${meu.length ? 'Nenhum outro evento aberto agora.' : 'Nenhum evento aberto agora. Quando o Japa abrir um, ele aparece aqui.'}</p>`}
     ${ant.length ? `<h2>Já aconteceram</h2><div class="evs">${ant.map(e => cartaoEv(e, true)).join('')}</div>` : ''}`;
 }
+// Um grupo do Super 8: a pessoa toca na categoria e já vai para a inscrição.
+function cartaoGrupo(e) {
+  const pode = livresPara(e), i = k => valendo(e).find(y => chaveCat(y) === k);
+  return `<section class="grupo"><h3>${h(e.nome)}</h3><p>${dataBR(e.data)}, ${h(e.hora)}. ${preco(e)}</p>${pode.length ? '<p><b>Escolha a categoria para se inscrever:</b></p>' : ''}
+    <div class="cats">${abertas(e).map(k => pode.includes(k) ? `<button data-a="entrarCat" data-x="${h(e.id)}" data-y="${k}">${nomeCat(k)}<small>Inscrição aberta</small></button>` : `<span class="cat ${i(k) ? 'minha' : ''}">${nomeCat(k)}<small>${i(k) ? situacao(i(k), e) : e.draws[k] ? 'Jogos já sorteados' : 'Inscrição encerrada'}</small></span>`).join('')}</div>
+    <div><button class="btn b" data-a="evento" data-x="${h(e.id)}">Ver o grupo</button></div></section>`;
+}
 function listaAtleta() {
   const t = tipoNovo(), l = proximos().filter(e => tipo(e) === t), ant = eventos.filter(e => tipo(e) === t && e.data < hojeISO()).slice(0, 12);
-  return `<h2>Próximos</h2>${l.length ? `<div class="evs">${l.map(cartaoAt).join('')}</div>` : `<p class="vazio">Nenhum ${t === 'T' ? 'torneio' : 'Super 8'} marcado agora. Quando o Japa abrir um, ele aparece aqui.</p>`}
+  return `<h2>${t === 'S' ? 'Grupos' : 'Próximos'}</h2>${l.length ? `<div class="evs">${l.map(t === 'S' ? cartaoGrupo : cartaoAt).join('')}</div>` : `<p class="vazio">Nenhum ${t === 'T' ? 'torneio marcado' : 'grupo aberto'} agora. Quando o Japa abrir um, ele aparece aqui.</p>`}
     ${ant.length ? `<h2>Já aconteceram</h2><div class="evs">${ant.map(e => cartaoEv(e)).join('')}</div>` : ''}`;
 }
 // Categorias em que dá para se inscrever agora: abertas, sem sorteio e em que a pessoa ainda não está.
-const livresPara = () => comecou(ev) ? [] : abertas(ev).filter(k => !ev.draws[k] && !valendo(ev).some(i => chaveCat(i) === k));
+const livresPara = (e = ev) => comecou(e) ? [] : abertas(e).filter(k => !e.draws[k] && !valendo(e).some(i => chaveCat(i) === k));
 function telaAtleta() {
   const minhas = valendo(ev), pode = livresPara(), k = atual(), conf = ins.filter(i => chaveCat(i) === k), fora = Date.now() > prazo();
   const cartao = i => { const s = minhaParte(i), sort = !!ev.draws[chaveCat(i)], falta = ev.valor && !i.pago && !(s && i['pg' + s]);
@@ -582,20 +589,21 @@ const JANELAS = {
   evento(x) {
     const ab = x ? abertas(ev) : [], tp = x ? tipo() : tipoNovo(), t = tp === 'T', rk = tp === 'R', gm = t || rk;
     const e = x ? ev : { nome: '', data: hojeISO(), hora: '09:00', quadras: 2, dur: t ? 30 : 20, games: 6, crit: 'v', valor: 0, pix: eventos.find(y => y.pix?.chave)?.pix };
-    const px = e.pix || {};
-    return `<form data-f="evento">${cab(x ? 'Editar evento' : { S: 'Novo Super', T: 'Novo torneio', R: 'Nova etapa do ranking' }[tp])}${campo('nome', 'Nome do evento', e.nome, `maxlength="60" placeholder="${{ S: 'Super 8 de janeiro', T: 'Torneio de verão', R: '1ª etapa' }[tp]}"`)}
+    const px = e.pix || {}, sup = tp === 'S';
+    const cats = `${[['F', 'Categorias femininas'], ['M', 'Categorias masculinas']].map(([g, n]) => `<fieldset><legend>${n}${sup ? '' : ' abertas'}</legend><div class="num">${CATS.map(([c, r]) => `<label><input type="checkbox" id="ab-${g}-${c}" ${ab.includes(`${g}-${c}`) ? 'checked' : ''}><span>${r}</span></label>`).join('')}</div></fieldset>`).join('')}<p class="nota">${sup ? 'Marque uma ou mais. O atleta escolhe entre as marcadas, e cada categoria tem o seu sorteio.' : 'Só as marcadas aparecem para o atleta.'}</p>`;
+    return `<form data-f="evento">${cab(x ? (sup ? 'Editar grupo' : 'Editar evento') : { S: 'Novo grupo do Super 8', T: 'Novo torneio', R: 'Nova etapa do ranking' }[tp])}${campo('nome', sup ? 'Nome do grupo' : 'Nome do evento', e.nome, `maxlength="60" placeholder="${{ S: 'Grupo de quinta à noite', T: 'Torneio de verão', R: '1ª etapa' }[tp]}"`)}
+    ${sup ? cats : ''}
     <div class="g2">${campo('data', 'Data', e.data, 'type="date"')}${campo('hora', 'Início', e.hora, 'type="time"')}</div>
     <div class="g2"><label>Quadras<select id="quadras">${opcoes([1, 2, 3, 4, 5, 6, 7].map(n => [n, n]), e.quadras)}</select></label>${campo('dur', 'Minutos por jogo', e.dur, 'inputmode="numeric"')}</div>
     <div class="g2"><label>Cada jogo<select id="games">${opcoes([4, 5, 6, 8].map(n => [n, `Até ${n} games`]), e.games)}</select></label>${gm ? `<label>Formato<select id="fmt">${opcoes(rk ? [['ind', 'Individual'], ...FORMATOS.map(([k, n]) => [k, `Duplas: ${n.toLowerCase()}`])] : FORMATOS, rk ? e.fmt || 'ind' : cfgT(e).fmt)}</select></label>` : ''}${t ? '' : `<label id="soInd">Classificação por<select id="crit">${opcoes([['v', 'Vitórias'], ['g', 'Games feitos']], e.crit)}</select></label>`}</div>
     ${rk ? '<p class="nota" id="notaFmt"></p>' : ''}${gm ? `<div class="g2" id="soGm"><label>Duplas por grupo<select id="tam">${opcoes([1, 2, 3, 4, 5, 6].map(n => [n, plural(n, 'dupla', 'duplas')]), cfgT(e).tam)}</select></label><label id="soAdv">Passam de cada grupo<select id="adv">${opcoes([[1, '1 dupla'], [2, '2 duplas']], cfgT(e).adv)}</select></label></div><p class="nota" id="notaTam"></p>
     <label class="ck" id="soKo"><input type="checkbox" id="ter" ${cfgT(e).ter ? 'checked' : ''}><span>Ter disputa de 3º lugar</span></label>${x && sorteadas().length ? '<p class="nota">O formato novo vale só para as categorias que ainda não foram sorteadas.</p>' : ''}` : ''}
-    ${[['F', 'Categorias femininas abertas'], ['M', 'Categorias masculinas abertas']].map(([g, n]) => `<fieldset><legend>${n}</legend><div class="num">${CATS.map(([c, r]) => `<label><input type="checkbox" id="ab-${g}-${c}" ${ab.includes(`${g}-${c}`) ? 'checked' : ''}><span>${r}</span></label>`).join('')}</div></fieldset>`).join('')}
-    <p class="nota">Só as marcadas aparecem na ficha. ${x ? 'Se mudar aqui, envie o convite de novo: o link antigo mostra as categorias de antes.' : ''}</p>
+    ${sup ? '' : cats}
     ${campo('valor', 'Valor da inscrição por pessoa (R$)', e.valor ? e.valor.toFixed(2).replace('.', ',') : '', 'inputmode="decimal" placeholder="Deixe vazio se for grátis"', gm ? 'Em dupla, cada pessoa paga este valor. O Pix pode ser separado ou um só pelas duas.' : '')}
     <div class="g2"><label>Tipo da chave Pix<select id="tipo">${opcoes([['cnpj', 'CNPJ'], ['cpf', 'CPF'], ['tel', 'Telefone'], ['email', 'E-mail'], ['ale', 'Aleatória']], px.tipo || 'cnpj')}</select></label>${campo('chave', 'Chave Pix', px.chave, 'autocomplete="off"')}</div>
     <div class="g2">${campo('recebe', 'Nome de quem recebe', px.nome, 'maxlength="25" autocomplete="off"')}${campo('cidade', 'Cidade da conta', px.cidade ?? 'S J Rio Preto', 'maxlength="15"')}</div>
     <p class="nota">Antes de divulgar, leia um QR Code com o seu banco e confira se aparece o nome certo.</p>
-    ${err}<button class="btn">${x ? 'Salvar' : NOVO[tp]}</button>${x ? '<button type="button" class="btn p" data-a="excluirEvento">Excluir evento</button>' : ''}</form>`;
+    ${err}<button class="btn">${x ? 'Salvar' : sup ? 'Abrir inscrição' : NOVO[tp]}</button>${x ? '<button type="button" class="btn p" data-a="excluirEvento">${sup ? "Excluir grupo" : "Excluir evento"}</button>' : ''}</form>`;
   },
   add(x) {
     if (tor()) {
@@ -643,7 +651,7 @@ const JANELAS = {
     ${dois ? `<div class="cats" role="group" aria-label="Quem paga">${[['1', i.n1], ['2', i.n2], ...(pg.length === 1 ? [] : [['d', 'As duas']])].map(([k, n]) => `<button data-a="cobrar" data-x="${h(id)}.${k}" aria-pressed="${k === s}">${h(k === 'd' ? n : n.split(' ')[0])}<small>${(k === 'd' ? i.pago : pagou(i, k)) ? 'Pago' : reais(ev.valor * (k === 'd' ? 2 : 1))}</small></button>`).join('')}</div>` : ''}
     ${pago ? `<p>${i.pago ? 'Pix confirmado. A vaga está garantida.' : `Pix de ${h(nome)} confirmado. Falta o da outra pessoa.`}</p><a class="btn" href="${h(zap(p.tel, conf))}" target="_blank" rel="noopener">${i.pago ? 'Avisar que a vaga está garantida' : 'Avisar que recebeu'}</a>` : pix ? `<p>${s === 'd' ? 'Inscrição das duas pessoas:' : dois ? `Parte de ${h(nome)}:` : 'Inscrição de'} <b>${reais(valor)}</b></p><div class="qr" role="img" aria-label="QR Code do Pix">${qr(pix)}</div><p class="cod" id="pix">${h(pix)}</p>
       <div class="lin"><a class="btn" href="${h(zap(p.tel, msg))}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a><button class="btn b" data-a="copiar" data-x="pix">Copiar código Pix</button></div>`
-      : '<p>Para gerar a cobrança, preencha o valor da inscrição e a chave Pix do evento.</p><button class="btn" data-a="editar">Editar evento</button>'}
+      : '<p>Para gerar a cobrança, preencha o valor da inscrição e a chave Pix do evento.</p><button class="btn" data-a="editar">Editar dados</button>'}
     <button class="btn b" data-a="pagar" data-x="${h(s ? `${id}.${s}` : id)}" data-y="${pago ? '' : 'sim'}">${pago ? 'Desmarcar pagamento' : 'Confirmar que o Pix caiu'}</button>
     <p class="nota">Só confirme depois de ver o dinheiro na conta. O aplicativo não vê o seu banco.</p></div>`;
   },
@@ -666,7 +674,7 @@ const JANELAS = {
     ${err}<button class="btn">${novo ? 'Concluir cadastro' : 'Salvar'}</button><div class="lin"><button type="button" class="btn b" data-a="sair">Sair da conta</button>${novo || COMO ? '' : '<button type="button" class="btn p" data-a="excluirConta">Excluir minha conta</button>'}</div></form>`;
   },
   excluirConta: () => `<form data-f="excluirConta">${cab('Excluir minha conta')}<p>Seu cadastro, sua foto e seu login são apagados de vez. Seu nome continua nos eventos em que você já se inscreveu. Se tiver uma inscrição aberta, cancele antes.</p><label>Digite a sua senha para confirmar<input id="senha" type="password" autocomplete="current-password"></label>${err}<button class="btn p">Excluir minha conta</button></form>`,
-  inscrever: () => { const l = livresPara(); return `<form data-f="inscrever">${cab(h(ev.nome))}<label>Categoria<select id="cat">${opcoes([...(l.length === 1 ? [] : [['', 'Escolha']]), ...l.map(k => [k, nomeCat(k)])], '')}</select></label>
+  inscrever: x => { const l = livresPara(); return `<form data-f="inscrever">${cab(h(ev.nome))}<label>Categoria<select id="cat">${opcoes([...(l.length === 1 ? [] : [['', 'Escolha']]), ...l.map(k => [k, nomeCat(k)])], l.includes(x) ? x : '')}</select></label>
     ${tor() ? campo('parceiro', 'Código de dupla do seu parceiro', '', 'autocomplete="off" autocapitalize="characters" maxlength="8"', 'São 6 letras e números. A outra pessoa cria a conta e acha o código em Meu perfil.') : ''}
     <div class="regras"><p><b>${preco(ev)}</b></p><p>${h(regras()).replace(/\n/g, '<br>')}</p><label class="ck"><input type="checkbox" id="aceite"><span>Li e aceito estas regras</span></label></div>${err}<button class="btn">Fazer inscrição</button></form>`; },
   // x vem como "inscrição" ou "inscrição.d", para pagar pelas duas pessoas.
@@ -836,7 +844,7 @@ const ENVIA = {
   },
   async evento(x) {
     const tp = x ? tipo() : tipoNovo(), fmt = val('fmt'), bruto = val('chave'), pix = { tipo: val('tipo'), chave: M.chavePix(val('tipo'), bruto), nome: val('recebe'), cidade: val('cidade') }, dur = Number(val('dur')), valor = dinheiro(val('valor'));
-    if (!val('nome')) return erro('Dê um nome ao evento.');
+    if (!val('nome')) return erro(tp === 'S' ? 'Dê um nome ao grupo.' : 'Dê um nome ao evento.');
     const abre = TODAS.filter(k => document.getElementById('ab-' + k)?.checked); if (!abre.length) return erro('Marque pelo menos uma categoria.');
     if (!val('data') || !val('hora')) return erro('Escolha data e horário.');
     if (!(dur >= 5 && dur <= 180)) return erro('Os minutos por jogo vão de 5 a 180.'); if (bruto && !pix.chave) return erro('A chave Pix não combina com o tipo escolhido.');
@@ -844,7 +852,7 @@ const ENVIA = {
     if (pix.chave && (!M.semAcento(pix.nome) || !pix.cidade)) return erro('Preencha o nome de quem recebe e a cidade da conta.');
     if (x && tp === 'R' && emDupla('R', fmt) !== tor() && (todos.length || sorteadas().length)) return erro('Já há inscritos: não dá para trocar entre individual e duplas. Crie outra etapa.');
     const d = { nome: val('nome'), abertas: abre, data: val('data'), hora: val('hora'), quadras: +val('quadras'), dur, games: +val('games'), crit: val('crit') || 'v', valor, pix, prazo: dataDe(val('data'), val('hora')).getTime() - LIMITE, ...(tp !== 'S' ? { tipo: tp, fmt, tam: +val('tam'), adv: +val('adv'), ter: $('#ter').checked } : {}) };
-    if (x) { await grava(() => db.doc('eventos/' + x).update(d)); fecha(); } else { const id = novoId(); await salva('eventos/' + id, { ...d, rods: {}, draws: {} }); fecha(); vai(`e-${id}-inscritos`); }
+    if (x) { await grava(() => db.doc('eventos/' + x).update(d)); fecha(); } else { const id = novoId(); await salva('eventos/' + id, { ...d, rods: {}, draws: {} }); fecha(); vai(`e-${id}-inscritos`); if (tp === 'S') avisar('Inscrição aberta. O grupo já aparece para os atletas.'); }
   },
   async add(x) {
     if (!x && !val('cat')) return erro('Escolha a categoria.');
@@ -923,6 +931,7 @@ const FAZ = {
   // Espera a cópia dos atletas ser gravada antes de trocar de visão.
   async visao() { if (!N.admin) return; if (ADM && ev) { avisar('Abrindo como atleta…'); await new Promise(f => setTimeout(f, 1500)); } if (ADM) sessionStorage.setItem('visao', 'atleta'); else sessionStorage.removeItem('visao'); location.reload(); }, excluirConta: () => mostra('excluirConta'), pagarEu: x => mostra('pagarEu', x),
   inscrever: () => eu ? mostra('inscrever') : mostra('perfil'),
+  entrarCat: (x, k) => { if (!eu) return mostra('perfil'); sel = k; pendente = { t: 'inscrever', x: k, id: x }; vai(`e-${x}-inscritos`); },
   cancelaEu: x => {
     const i = valendo(ev).find(y => y.id === x), id = ev.id, pagou = i.pago || i.pg1 || i.pg2;
     confirma('Cancelar a inscrição?', `${i.n1 ? `A dupla ${i.nome} sai do evento.` : 'Você sai do evento.'} ${pagou ? 'Você está dentro do prazo, e o Japa devolve o valor pago.' : ''}`, 'Cancelar inscrição', async () => {
