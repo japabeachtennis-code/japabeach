@@ -1,0 +1,16 @@
+{
+  "name": "Japa Beach",
+  "short_name": "Japa Beach",
+  "description": "Super 8, ranking e torneios de beach tennis do Japa Beach.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#103058",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
