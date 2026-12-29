@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s), M = window.Motor, T = window.Temporada
 const N = window.Nuvem, COMO = N.admin && sessionStorage.getItem('visao') === 'atleta', ADM = N.admin && !COMO, EU = N.user.uid, ARENA = '17997836868';
 let eu = null, meus = {}, soltaMeus = {}, euPronto = ADM;
 // O atleta só enxerga os botões desta lista; as regras do banco recusam o resto de qualquer forma.
-const LIVRE = new Set(['inicio', 'secao', 'evento', 'aba', 'cat', 'catRank', 'passo', 'pessoaRank', 'fechar', 'sim', 'copiar', 'perfil', 'sair', 'inscrever', 'pagarEu', 'cancelaEu', 'tiraFoto', 'excluirConta', 'visao', 'avisos', 'abreAviso']);
+const LIVRE = new Set(['inicio', 'secao', 'evento', 'aba', 'cat', 'catRank', 'passo', 'pessoaRank', 'fechar', 'sim', 'copiar', 'perfil', 'sair', 'inscrever', 'pagarEu', 'cancelaEu', 'tiraFoto', 'excluirConta', 'visao', 'avisos', 'abreAviso', 'ligaPush', 'desligaPush', 'depoisPush']);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const novoId = () => 'x' + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join('');
 const p2 = n => String(n).padStart(2, '0');
@@ -87,6 +87,7 @@ async function inicia() {
     if (!s.metadata.fromCache || eventos.length) { clearTimeout(relogio); estado = 'ok'; }
     abre();
   }, erroLeitura);
+  seguePush();
   db.doc('config/ranking').onSnapshot(s => { cfgRank = s.data() || {}; pinta(); }, erroLeitura);
   if (!ADM) return db.doc('pessoas/' + EU).onSnapshot(s => { eu = s.data() || null; if (!euPronto && (eu || !s.metadata.fromCache)) { euPronto = true; if (!eu && !COMO) mostra('perfil'); } pinta(); }, erroLeitura);
   db.collection('pessoas').onSnapshot(s => { pessoas = Object.fromEntries(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); espelha(); pinta(); }, erroLeitura);
@@ -128,8 +129,8 @@ function abre() {
       ['inscritos', d => { todos = d.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => a.n - b.n || a.id.localeCompare(b.id)); todos.forEach(i => { if (i.canc && i.valor == null) i.valor = recebido(i); }); ins = todos.filter(i => !i.canc); }],
       ['placares', d => { placares = Object.fromEntries(d.map(x => [x.id, x.data()])); }],
       ['quadras', d => { ocup = Object.fromEntries(d.map(x => [x.id, x.data()])); }]])
-      soltar.push(db.collection(`eventos/${id}/${c}`).onSnapshot(s => { f(s.docs); if (!s.metadata.fromCache) prontos.add(c); espelha(); pinta(); }, erroLeitura));
-  } else if (id) { ev = eventos.find(e => e.id === id) || null; espelha(); }
+      soltar.push(db.collection(`eventos/${id}/${c}`).onSnapshot(s => { f(s.docs); if (!s.metadata.fromCache) prontos.add(c); espelha(); preparaEnvio(); pinta(); }, erroLeitura));
+  } else if (id) { ev = eventos.find(e => e.id === id) || null; espelha(); preparaEnvio(); }
   if (!ADM && estado === 'ok') segueMeus();
   pinta();
 }
@@ -197,7 +198,7 @@ function pinta() {
   if (!ADM) document.querySelectorAll('#topo [data-a], #v [data-a]').forEach(b => { if (!LIVRE.has(b.dataset.a)) { if (/jg|cj|areia|nm/.test(b.className)) { b.removeAttribute('data-a'); b.disabled = true; } else b.remove(); } });
   if (pendente && (!pendente.id || (ev?.id === pendente.id && prontos.size === 3))) { const p = pendente; pendente = null; mostra(p.t, p.x, p.vals); }
 }
-const topoInicio = () => rota.t === 'inicio' ? `<div class="faixa"><div class="in"><h1>Japa Beach</h1><p>${ADM ? 'Escolha o que você quer organizar.' : eu ? `Oi, ${h(eu.nome.split(' ')[0])}! Escolha um evento e se inscreva.` : 'Complete o seu cadastro para se inscrever.'}</p>${ADM ? '<div><button class="btn b" data-a="visao">Ver como atleta</button></div>' : ''}</div></div>`
+const topoInicio = () => rota.t === 'inicio' ? `<div class="faixa"><div class="in"><h1>Japa Beach</h1><p>${ADM ? 'Escolha o que você quer organizar.' : eu ? `Oi, ${h(eu.nome.split(' ')[0])}! Escolha um evento e se inscreva.` : 'Complete o seu cadastro para se inscrever.'}</p>${ADM ? '<div class="lin"><button class="btn b" data-a="visao">Ver como atleta</button><button class="btn b" data-a="envio">Avisos no celular</button></div>' : ''}</div></div>`
   : `<div class="faixa"><div class="in lin esp"><h1>${{ cadastros: 'Cadastros', temporada: `Ranking ${T.periodo(cfg().meses, passo, new Date()).nome}`, super: 'Super 8', torneios: 'Torneios' }[rota.t]}</h1><div class="lin">${rota.t === 'cadastros' ? '' : `<button class="btn" data-a="novo">${NOVO[tipoNovo()]}</button>`}<button class="btn b" data-a="inicio">Voltar ao início</button></div></div></div>`;
 function topoEvento() {
   const js = lista(), f = js.filter(j => j.res).length;
@@ -246,22 +247,20 @@ function noEv(e, v, fn) {
   const antes = [ev, todos, ins, placares, ocup];
   try { ev = e; todos = ins = v.ins; placares = v.placares; ocup = v.quadras; return fn(); } finally { [ev, todos, ins, placares, ocup] = antes; }
 }
-// Os jogos da pessoa no evento, um bloco por categoria, com o lado dela sempre em "eu".
-function meusJogos(e) {
-  const v = vistas[e.id]; if (!v) return [];
-  return noEv(e, v, () => {
-    const meu = v.ins.filter(i => i.pid === EU || i.pid2 === EU).map(i => i.id), { est } = plano(lista());
-    return sorteadas().flatMap(k => {
-      const d = e.draws[k], id = d.p.find(x => meu.includes(x)); if (!id || d.p.some(x => !v.ins.some(i => i.id === x))) return [];
-      const jogos = jogosDe(k).filter(j => [...j.a, ...j.b].includes(id)).map(j => {
-        const l = j.a.includes(id) ? 'a' : 'b', o = l === 'a' ? 'b' : 'a', par = j[l].filter(x => x !== id).map(nomeDe)[0] || '';
-        return { ...j, com: par, contra: lado(j, o), certo: !!j[o].length, est: est[j.k], eu: j.res?.[l], eles: j.res?.[o], venceu: j.res && +j.res[l] > +j.res[o], nome: tor() ? nomeJogo(j) : `Rodada ${j.r + 1}` };
-      });
-      const fim = acabou(k) ? (tor() ? R.colocacao(d, placares) : ranking(k)).find(x => x.id === id)?.pos : 0;
-      return [{ k, d, id, jogos, fim, dupla: tor() }];
+// Os jogos da pessoa no evento aberto, um bloco por categoria, com o lado dela sempre em "eu". "x" são as contas comuns a todos.
+const contas = () => ({ est: plano(lista()).est, cat: sorteadas().map(k => ({ k, d: ev.draws[k], js: jogosDe(k), fim: acabou(k) ? (tor() ? R.colocacao(ev.draws[k], placares) : ranking(k)) : null })).filter(c => c.d.p.every(x => todos.some(i => i.id === x))) });
+function jogosDaPessoa(uid, x) {
+  const meu = todos.filter(i => i.pid === uid || i.pid2 === uid).map(i => i.id);
+  return x.cat.flatMap(({ k, d, js, fim }) => {
+    const id = d.p.find(y => meu.includes(y)); if (!id) return [];
+    const jogos = js.filter(j => [...j.a, ...j.b].includes(id)).map(j => {
+      const l = j.a.includes(id) ? 'a' : 'b', o = l === 'a' ? 'b' : 'a', par = j[l].filter(y => y !== id).map(nomeDe)[0] || '';
+      return { ...j, com: par, contra: lado(j, o), certo: !!j[o].length, est: x.est[j.k], eu: j.res?.[l], eles: j.res?.[o], venceu: j.res && +j.res[l] > +j.res[o], nome: tor() ? nomeJogo(j) : `Rodada ${j.r + 1}` };
     });
+    return [{ k, d, jogos, fim: fim?.find(y => y.id === id)?.pos || 0 }];
   });
 }
+const meusJogos = e => vistas[e.id] ? noEv(e, vistas[e.id], () => jogosDaPessoa(EU, contas())) : [];
 const quadraHora = j => j.est?.on ? `Agora, na quadra ${j.est.c}` : `Por volta das ${hora(j.est.t)}, quadra ${j.est.c}`;
 const adversario = j => `${j.com ? `Com ${j.com}, contra ` : 'Contra '}${j.certo ? j.contra : j.contra.replace(/^(Vencedor|Perdedor)/, x => x.toLowerCase()).replace(/^/, 'o ')}`;
 const daFase = f => f === 'Disputa de 3º lugar' ? 'a disputa de 3º lugar' : /^Semifinal|^Final/.test(f) ? 'a ' + f.toLowerCase() : /avos/.test(f) && /^\d/.test(f) ? 'os ' + f : 'as ' + f.toLowerCase();
@@ -277,30 +276,99 @@ function telaMeus(e, titulo) {
 }
 // Compara o estado do evento com o que a pessoa já recebeu. Cada aviso tem uma chave, então nunca chega duas vezes.
 const PERTO = 30 * 6e4;
+function avisosDe(e, blocos) {
+  const l = [], novo = (k, t, min = 240) => l.push({ k, t, min });
+  for (const b of blocos) {
+    const falta = b.jogos.filter(j => !j.res).sort((x, y) => x.est.t - y.est.t), p = falta[0], feitos = b.jogos.filter(j => j.res), gr = b.d.fmt !== 'mm';
+    if (p && !feitos.length) novo(`s.${b.d.v}`, `Os seus jogos saíram. O primeiro é em ${dataBR(e.data)}, por volta das ${hora(p.est.t)}. ${adversario(p)}.`);
+    for (const j of feitos) novo(`p.${j.k}.${+j.eu}x${+j.eles}`, `Placar: você ${j.venceu ? 'venceu' : 'perdeu'} por ${+j.eu} x ${+j.eles}. ${adversario(j)}.`);
+    for (const j of b.jogos) if (j.ko && (gr || feitos.some(f => f.ko && f.r < j.r))) novo(`f.${j.k}`, j.fase === 'Disputa de 3º lugar' ? 'Você vai jogar a disputa de 3º lugar.' : `Você passou para ${daFase(j.fase)}!${j.res ? '' : ` ${adversario(j)}, por volta das ${hora(j.est.t)}.`}`);
+    if (p?.est.on) novo(`q.${chamada(p)}`, `É a sua vez! Vá para a quadra ${p.est.c}. ${adversario(p)}.`, 15);
+    else if (p?.certo && p.est.t - Date.now() < PERTO && Date.now() > dataDe(e.data, e.hora).getTime() - PERTO) novo(`h.${p.k}`, `Seu próximo jogo é por volta das ${hora(p.est.t)}, quadra ${p.est.c}. ${adversario(p)}.`, 30);
+    if (b.fim) novo(`c.${b.d.v}`, b.fim === 1 ? `Parabéns! Você ficou em 1º lugar em ${nomeCat(b.k)}.` : `Seus jogos terminaram. Você ficou em ${b.fim}º lugar em ${nomeCat(b.k)}.`);
+  }
+  return l;
+}
 function confereAvisos() {
   if (ADM) return; const tem = new Set(avisos.map(a => a.k)), novos = [];
-  const novo = (e, k, t) => { if (!tem.has(k)) { tem.add(k); novos.push({ k, e: e.id, n: e.nome, t, at: Date.now() }); } };
-  for (const e of eventos) for (const b of meusJogos(e)) {
-    const falta = b.jogos.filter(j => !j.res).sort((x, y) => x.est.t - y.est.t), p = falta[0], feitos = b.jogos.filter(j => j.res), gr = b.d.fmt !== 'mm';
-    if (p && !feitos.length) novo(e, `s.${b.d.v}`, `Os seus jogos saíram. O primeiro é em ${dataBR(e.data)}, por volta das ${hora(p.est.t)}. ${adversario(p)}.`);
-    for (const j of feitos) novo(e, `p.${j.k}.${+j.eu}x${+j.eles}`, `Placar: você ${j.venceu ? 'venceu' : 'perdeu'} por ${+j.eu} x ${+j.eles}. ${adversario(j)}.`);
-    for (const j of b.jogos) if (j.ko && (gr || feitos.some(f => f.ko && f.r < j.r))) novo(e, `f.${j.k}`, j.fase === 'Disputa de 3º lugar' ? 'Você vai jogar a disputa de 3º lugar.' : `Você passou para ${daFase(j.fase)}!${j.res ? '' : ` ${adversario(j)}, por volta das ${hora(j.est.t)}.`}`);
-    if (p?.est.on) novo(e, `q.${chamada(p)}`, `É a sua vez! Vá para a quadra ${p.est.c}. ${adversario(p)}.`);
-    else if (p?.certo && p.est.t - Date.now() < PERTO && Date.now() > dataDe(e.data, e.hora).getTime() - PERTO) novo(e, `h.${p.k}`, `Seu próximo jogo é por volta das ${hora(p.est.t)}, quadra ${p.est.c}. ${adversario(p)}.`);
-    if (b.fim) novo(e, `c.${b.d.v}`, b.fim === 1 ? `Parabéns! Você ficou em 1º lugar em ${nomeCat(b.k)}.` : `Seus jogos terminaram. Você ficou em ${b.fim}º lugar em ${nomeCat(b.k)}.`);
-  }
+  for (const e of eventos) for (const { k, t } of avisosDe(e, meusJogos(e))) if (!tem.has(k)) { tem.add(k); novos.push({ k, e: e.id, n: e.nome, t, at: Date.now() }); }
   if (!novos.length) return; avisos.push(...novos); guardaAvisos();
   avisar(novos.length === 1 ? novos[0].t : `Você tem ${novos.length} avisos novos. ${novos.at(-1).t}`); navigator.vibrate?.(200);
 }
 const chamada = j => `${j.k}.${j.est.c}.${j.est.t}`;
 const sino = () => { const n = avisos.filter(a => !a.lido).length; return `<button class="lk sino" data-a="avisos" aria-label="Avisos${n ? `, ${plural(n, 'novo', 'novos')}` : ''}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>${n ? `<b>${n > 9 ? '9+' : n}</b>` : ''}</button>`; };
 
+// ---------- avisos com o aplicativo fechado ----------
+const PU = window.Push, SITE = location.origin + location.pathname, MARCA = 'push-' + EU;
+const resumo = t => { let a = 5381, b = 52711; for (const c of t) { const n = c.charCodeAt(0); a = (a * 33 ^ n) >>> 0; b = (b * 31 ^ n) >>> 0; } return a.toString(36).padStart(7, '0') + b.toString(36).padStart(7, '0'); };
+let cfgPush = null, sub = null, oficina = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window ? navigator.serviceWorker.register('sw.js').catch(() => null) : null;
+navigator.serviceWorker?.addEventListener('message', e => { if (typeof e.data?.h === 'string' && e.data.h.startsWith('#e-')) vai(e.data.h.slice(1)); });
+const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const estadoPush = () => !cfgPush?.pub ? 'sem' : !oficina ? (iphone && !instalado ? 'instalar' : 'nao') : Notification.permission === 'denied' ? 'negado' : sub ? 'ligado' : 'pronto';
+async function gravaAparelho(x) {
+  const id = `${EU}_${resumo(x.endpoint)}`, de = k => PU.url64(new Uint8Array(x.getKey(k)));
+  await db.doc('aparelhos/' + id).set({ pid: EU, u: x.endpoint, p: de('p256dh'), a: de('auth'), at: Date.now() }); localStorage.setItem(MARCA, id); sub = x;
+}
+// O navegador pode trocar o endereço do aparelho sozinho: confere a cada abertura.
+async function olhaPush() {
+  if (!oficina || !cfgPush?.pub) return; const r = await oficina, marca = localStorage.getItem(MARCA); if (!r || !marca || Notification.permission !== 'granted') { sub = null; return pinta(); }
+  try { let x = await r.pushManager.getSubscription(); if (!x) x = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: PU.de64(cfgPush.pub) }); if (marca !== `${EU}_${resumo(x.endpoint)}`) await gravaAparelho(x); sub = x; } catch (e) { console.warn(e); sub = null; }
+  pinta();
+}
+async function ligaPush() {
+  if (await Notification.requestPermission() !== 'granted') { avisar('O celular não autorizou os avisos.'); return false; }
+  const r = await oficina && await navigator.serviceWorker.ready; if (!r) { avisar('Este navegador não conseguiu ativar os avisos.'); return false; }
+  let x = await r.pushManager.getSubscription();
+  // Uma inscrição feita com outra chave não recebe nada: refaz.
+  if (x && PU.url64(new Uint8Array(x.options.applicationServerKey || [])) !== cfgPush.pub) { await x.unsubscribe(); x = null; }
+  await gravaAparelho(x || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: PU.de64(cfgPush.pub) })); return true;
+}
+async function desligaPush() {
+  const id = localStorage.getItem(MARCA), x = sub; localStorage.removeItem(MARCA); sub = null;
+  try { if (id) await db.doc('aparelhos/' + id).delete(); await x?.unsubscribe(); } catch (e) { console.warn(e); }
+}
+const caixaPush = () => ({
+  sem: '', ligado: '<div class="sorteio"><p><b>Avisos ativados neste celular.</b> Eles chegam mesmo com o aplicativo fechado.</p><div><button class="btn b" data-a="desligaPush">Desativar</button></div></div>',
+  pronto: '<div class="sorteio"><h2>Receba os avisos no celular</h2><p>Horário do jogo, chamada para a quadra, placar e fase nova chegam mesmo com o aplicativo fechado.</p><div><button class="btn" data-a="ligaPush">Ativar avisos</button></div></div>',
+  negado: '<div class="sorteio"><h2>Os avisos estão bloqueados</h2><p>Abra os ajustes do celular ou do navegador, procure as notificações do Japa Beach e permita. Depois abra o aplicativo de novo.</p></div>',
+  instalar: '<div class="sorteio"><h2>Receba os avisos no iPhone</h2><p>Primeiro coloque o aplicativo na tela de início:</p><ol><li>Abra esta página no Safari e toque em Compartilhar, o quadrado com a seta para cima.</li><li>Toque em Adicionar à Tela de Início.</li><li>Abra o Japa Beach pelo ícone novo, entre na sua conta e toque no sino para ativar.</li></ol><p>Precisa do iOS 16.4 ou mais novo.</p></div>',
+  nao: '<p class="nota">Este navegador não recebe avisos com o aplicativo fechado. No Android, use o Chrome.</p>' })[estadoPush()];
+const convitePush = () => ['pronto', 'instalar'].includes(estadoPush()) && Object.values(meus).some(l => l.some(i => !i.canc)) && !localStorage.getItem('depois-' + EU) ? caixaPush().replace(/<\/div>$/, '<div><button class="btn b" data-a="depoisPush">Agora não</button></div></div>') : '';
+
+// Lado do organizador: com o evento aberto, calcula os avisos de cada pessoa e manda os que ainda não foram.
+let carteiro = null, aparelhos = [], soltaAp = null, enviados = {}, tEnvio, enviando = false, falhou = false;
+function seguePush() {
+  if (ADM) db.doc('painel/push').onSnapshot(s => { carteiro = s.data() || null; if (carteiro?.url && !soltaAp) soltaAp = db.collection('aparelhos').onSnapshot(l => { aparelhos = l.docs.map(d => ({ id: d.id, ...d.data() })); preparaEnvio(); }, e => { console.warn(e); soltaAp = null; }); }, e => console.warn(e));
+  db.doc('config/push').onSnapshot(s => { const antes = cfgPush?.pub; cfgPush = s.data() || null; if (cfgPush?.pub !== antes) olhaPush(); }, e => console.warn(e));
+}
+// Espera um pouco: um placar digitado errado costuma ser corrigido em seguida.
+function preparaEnvio() { if (!ADM || !carteiro?.url) return; clearTimeout(tEnvio); tEnvio = setTimeout(() => enviaAvisos().catch(e => { console.warn(e); if (!falhou) { falhou = true; avisar('Não consegui mandar os avisos para os celulares. Vou tentar de novo.'); } }), 5000); }
+async function entrega(l, msg) {
+  const cods = await PU.manda(carteiro.url, await Promise.all(l.map(a => { const m = msg(a); return PU.pacote(a, carteiro, SITE, { t: m.t, b: m.b, k: m.k, h: m.h }, m.min * 60); })));
+  for (const [i, c] of cods.entries()) if (c === 404 || c === 410) await apaga('aparelhos/' + l[i].id);
+  return cods;
+}
+async function enviaAvisos() {
+  if (!ADM || enviando || !carteiro?.url || !soltaAp || !ev || prontos.size < 3 || !sorteadas().length || dataDe(ev.data).getTime() < Date.now() - 48 * 36e5) return;
+  enviando = true;
+  try {
+    const e = ev, id = e.id; if (!enviados[id]) { enviados[id] = new Set(((await db.doc('enviados/' + id).get()).data()?.s || '').match(/.{14}/g) || []); if (ev !== e) return; }
+    const ja = enviados[id], x = contas(), gente = [...new Set(todos.filter(i => !i.canc).flatMap(i => [i.pid, i.pid2]).filter(Boolean))], por = {}, marcas = [];
+    for (const u of gente) for (const a of avisosDe(e, jogosDaPessoa(u, x))) { const m = resumo(u + a.k); if (!ja.has(m)) { marcas.push(m); (por[u] ||= []).push(a); } }
+    if (!marcas.length) return;
+    const l = aparelhos.filter(a => por[a.pid] && PU.DONOS.test(a.u));
+    if (l.length) await entrega(l, a => { const n = por[a.pid]; return { t: e.nome, b: n.slice(-3).map(y => y.t).join('\n'), k: resumo(id + n.at(-1).k), h: `#e-${id}-jogos`, min: n.at(-1).min }; });
+    marcas.forEach(m => ja.add(m)); falhou = false; await salva('enviados/' + id, { s: [...ja].join('') });
+  } finally { enviando = false; }
+}
+
 function inicioAtleta() {
   const l = proximos(), meu = l.filter(e => valendo(e).length), ant = eventos.filter(e => e.data < hojeISO()).slice(0, 12);
   const opcao = (t, n, d, vazio) => { const q = l.filter(e => tipo(e) === t).length; return `<button data-a="secao" data-x="${SECAO[t]}"><b>${n}</b><span>${d}</span><small>${q ? plural(q, 'próximo evento', 'próximos eventos') : vazio}</small></button>`; };
   return `${eu ? '' : '<div class="sorteio"><h2>Complete o seu cadastro</h2><p>Falta pouco: nome, telefone e CPF. A foto é opcional.</p><div><button class="btn" data-a="perfil">Preencher cadastro</button></div></div>'}
     ${meu.filter(e => e.data === hojeISO()).map(e => telaMeus(e, true)).join('')}
-    <div class="tres">${opcao('S', 'Super 8', 'Inscrição individual, com um parceiro diferente a cada rodada.', 'Nenhum Super 8 marcado agora')}${opcao('R', 'Ranking', 'Etapas que valem pontos e a classificação de cada categoria.', 'Ver a classificação')}${opcao('T', 'Torneios', 'Inscrição em dupla, com grupos e mata-mata.', 'Nenhum torneio marcado agora')}</div>
+    ${convitePush()}<div class="tres">${opcao('S', 'Super 8', 'Inscrição individual, com um parceiro diferente a cada rodada.', 'Nenhum Super 8 marcado agora')}${opcao('R', 'Ranking', 'Etapas que valem pontos e a classificação de cada categoria.', 'Ver a classificação')}${opcao('T', 'Torneios', 'Inscrição em dupla, com grupos e mata-mata.', 'Nenhum torneio marcado agora')}</div>
     ${meu.filter(e => e.data !== hojeISO()).map(e => telaMeus(e, true)).join('')}
     ${meu.length ? `<h2>Minhas inscrições</h2><div class="evs">${meu.map(cartaoAt).join('')}</div>` : ''}
     <h2>${meu.length ? 'Outros eventos' : 'Próximos eventos'}</h2>${l.length > meu.length ? `<div class="evs">${l.filter(e => !meu.includes(e)).map(cartaoAt).join('')}</div>` : `<p class="vazio">${meu.length ? 'Nenhum outro evento aberto agora.' : 'Nenhum evento aberto agora. Quando o Japa abrir um, ele aparece aqui.'}</p>`}
@@ -579,9 +647,17 @@ const JANELAS = {
     <button class="btn b" data-a="pagar" data-x="${h(s ? `${id}.${s}` : id)}" data-y="${pago ? '' : 'sim'}">${pago ? 'Desmarcar pagamento' : 'Confirmar que o Pix caiu'}</button>
     <p class="nota">Só confirme depois de ver o dinheiro na conta. O aplicativo não vê o seu banco.</p></div>`;
   },
+  envio() {
+    const lig = !!carteiro?.url;
+    return `<form data-f="envio">${cab('Avisos no celular')}${lig ? `<p><b>O envio está ligado.</b> ${plural(aparelhos.length, 'aparelho ativado', 'aparelhos ativados')}. Durante o evento, deixe este aplicativo aberto no evento: é ele que manda os avisos.</p>${estadoPush() === 'instalar' || estadoPush() === 'nao' || estadoPush() === 'negado' ? caixaPush() : '<div><button type="button" class="btn" data-a="testaPush">Mandar um teste para este aparelho</button></div>'}`
+      : '<p>Com o envio ligado, os atletas recebem horário, chamada, placar e fase nova mesmo com o aplicativo fechado.</p>'}
+      <details ${lig ? '' : 'open'}><summary>${lig ? 'Trocar o endereço do script' : 'Ligar o envio'}</summary><div class="cx" style="padding-top:12px"><p>1. Copie o código abaixo e cole em um projeto novo do Google Apps Script.</p><textarea id="codigo" readonly rows="5">${h(PU.SCRIPT)}</textarea><div><button type="button" class="btn b" data-a="copiar" data-x="codigo">Copiar código</button></div>
+      <p>2. Implante como app da Web e cole aqui o endereço que o Google mostrar.</p>${campo('url', 'Endereço do app da Web', carteiro?.url || '', 'type="url" autocomplete="off"')}</div></details>
+      ${err}<button class="btn ${lig ? 'b' : ''}">Salvar endereço</button>${lig ? '<div><button type="button" class="btn p" data-a="desligaEnvio">Desligar envio</button></div>' : ''}</form>`;
+  },
   avisos() {
     const l = avisos.slice().reverse(), novos = new Set(avisos.filter(a => !a.lido).map(a => a.k)); avisos.forEach(a => { a.lido = 1; }); guardaAvisos(); pinta();
-    return `<div class="cx">${cab('Avisos')}${l.length ? `<ul class="lavs">${l.map(a => `<li><button data-a="abreAviso" data-x="${h(a.e)}" class="${novos.has(a.k) ? 'nv' : ''}"><b>${h(a.n)}</b><span>${h(a.t)}</span><small>${dataHora(a.at)}</small></button></li>`).join('')}</ul>` : '<p>Nenhum aviso ainda. Depois do sorteio, os seus horários, placares e mudanças de fase aparecem aqui.</p>'}<p class="nota">Os avisos chegam com o aplicativo aberto. O horário dos jogos é uma previsão e muda conforme as partidas terminam.</p></div>`;
+    return `<div class="cx">${cab('Avisos')}${caixaPush()}${l.length ? `<ul class="lavs">${l.map(a => `<li><button data-a="abreAviso" data-x="${h(a.e)}" class="${novos.has(a.k) ? 'nv' : ''}"><b>${h(a.n)}</b><span>${h(a.t)}</span><small>${dataHora(a.at)}</small></button></li>`).join('')}</ul>` : '<p>Nenhum aviso ainda. Depois do sorteio, os seus horários, placares e mudanças de fase aparecem aqui.</p>'}<p class="nota">${sub ? '' : 'Neste aparelho, os avisos chegam só com o aplicativo aberto. '}O horário dos jogos é uma previsão e muda conforme as partidas terminam.</p></div>`;
   },
   perfil() {
     const novo = !eu, p = eu || { email: N.user.email };
@@ -720,6 +796,12 @@ async function limpaJogos(id, v = '') {
 }
 
 const ENVIA = {
+  async envio() {
+    const url = val('url').trim(); if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return erro('O endereço começa com https://script.google.com/macros/s/ e termina com /exec.');
+    try { const c = carteiro?.priv ? carteiro : await PU.chaves(); const n = { url, pub: c.pub, priv: c.priv }; await db.doc('painel/push').set(n); await db.doc('config/push').set({ pub: c.pub }); carteiro = n; cfgPush = { pub: c.pub }; }
+    catch (e) { console.warn(e); return erro(e.code === 'permission-denied' ? 'O banco recusou. Atualize as regras do Firestore e tente de novo.' : 'Não consegui salvar. Confira a internet e tente de novo.'); }
+    avisar('Envio ligado. Mande um teste para conferir.'); mostra('envio');
+  },
   async perfil() {
     const r = lePessoa(); if (r.erro) return erro(r.erro); if (r.p.nome.split(' ').length < 2) return erro('Digite nome e sobrenome.');
     if (!eu && !document.getElementById('aceite').checked) return erro('Marque a autorização para continuar.');
@@ -826,8 +908,18 @@ const ENVIA = {
   }
 };
 const FAZ = {
-  avisos: () => mostra('avisos'), abreAviso: x => { fecha(); if (eventos.some(e => e.id === x)) vai(`e-${x}-jogos`); },
-  perfil: () => mostra('perfil'), sair: () => { sessionStorage.removeItem('visao'); return N.sair(); },
+  avisos: () => mostra('avisos'), ligaPush: async () => { if (await ligaPush()) { avisar('Avisos ativados neste celular.'); if (dlg) mostra(dlg.t); pinta(); } },
+  desligaPush: async () => { await desligaPush(); avisar('Avisos desativados neste celular.'); if (dlg) mostra(dlg.t); pinta(); }, depoisPush: () => { localStorage.setItem('depois-' + EU, 1); avisar('Quando quiser ativar, toque no sino.'); pinta(); },
+  envio: () => mostra('envio'),
+  async testaPush() {
+    if (!sub && !await ligaPush()) return; avisar('Mandando o teste…');
+    const x = { id: localStorage.getItem(MARCA), u: sub.endpoint, p: PU.url64(new Uint8Array(sub.getKey('p256dh'))), a: PU.url64(new Uint8Array(sub.getKey('auth'))) };
+    let c; try { [c] = await entrega([x], () => ({ t: 'Japa Beach', b: 'Teste do organizador: os avisos estão funcionando.', k: 'teste', h: '', min: 10 })); } catch (e) { console.warn(e); return erro('O script não respondeu. Confira o endereço e se Quem pode acessar está em Qualquer pessoa.'); }
+    if (c >= 200 && c < 300) avisar('Teste enviado. Deve chegar em alguns segundos.'); else erro(`O serviço de avisos recusou o teste (código ${c}).`);
+  },
+  desligaEnvio: () => confirma('Desligar o envio?', 'Os atletas deixam de receber avisos com o aplicativo fechado. Os avisos dentro do aplicativo continuam.', 'Desligar envio', async () => { await grava(() => db.doc('painel/push').update({ url: '' })); avisar('Envio desligado.'); }),
+  abreAviso: x => { fecha(); if (eventos.some(e => e.id === x)) vai(`e-${x}-jogos`); },
+  perfil: () => mostra('perfil'), sair: async () => { await desligaPush(); sessionStorage.removeItem('visao'); return N.sair(); },
   // Espera a cópia dos atletas ser gravada antes de trocar de visão.
   async visao() { if (!N.admin) return; if (ADM && ev) { avisar('Abrindo como atleta…'); await new Promise(f => setTimeout(f, 1500)); } if (ADM) sessionStorage.setItem('visao', 'atleta'); else sessionStorage.removeItem('visao'); location.reload(); }, excluirConta: () => mostra('excluirConta'), pagarEu: x => mostra('pagarEu', x),
   inscrever: () => eu ? mostra('inscrever') : mostra('perfil'),
@@ -856,9 +948,9 @@ const FAZ = {
   async cancelaPago(x, y) { const valor = recebido(ins.find(i => i.id === x)); fecha(); await grava(() => db.doc(`eventos/${ev.id}/inscritos/${x}`).update({ canc: y, valor })); },
   devolucao: x => mostra('devolucao', x),
   async devolvido(x, y) { fecha(); await grava(() => db.doc(`eventos/${ev.id}/inscritos/${x}`).update({ canc: y })); },
-  excluirPessoa: x => confirma(`Excluir ${pessoas[x].nome}?`, 'Foto, telefone, CPF e e-mail são apagados de vez. O nome continua nos eventos em que a pessoa já jogou.', 'Excluir cadastro', async () => { const f = pessoas[x]?.foto; await apaga('pessoas/' + x); await largaFoto(f); }),
+  excluirPessoa: x => confirma(`Excluir ${pessoas[x].nome}?`, 'Foto, telefone, CPF e e-mail são apagados de vez. O nome continua nos eventos em que a pessoa já jogou.', 'Excluir cadastro', async () => { const f = pessoas[x]?.foto; await apaga('pessoas/' + x); await N.soltaAparelhos(x); await largaFoto(f); }),
   tiraFoto: s => { fotos[s] = null; $('#ft' + s + ' .av').textContent = iniciais(val('nome' + s)); $(`[data-a=tiraFoto][data-x="${s}"]`).hidden = true; },
-  excluirEvento: () => { const id = ev.id, volta = SECAO[tipo()], rk = etapa(), l = todos.map(i => i.id), nome = ev.nome, dev = todos.filter(i => i.canc === 'devolver').length; confirma(`Excluir ${nome}?`, `${dev ? `Atenção: ainda há ${plural(dev, 'devolução pendente', 'devoluções pendentes')}. ` : ''}Inscritos, jogos, placares e pagamentos deste evento são apagados de vez${rk ? ', e os pontos dele saem do ranking' : ''}. Os cadastros das pessoas continuam.`, 'Excluir evento', async () => { avisar('Excluindo…'); await limpaJogos(id); for (const i of l) await apaga(`eventos/${id}/inscritos/${i}`); await apaga('vista/' + id); if (rk) await apaga('resumos/' + id); await apaga('eventos/' + id); vai(volta); avisar(`${nome} foi excluído.`); }); },
+  excluirEvento: () => { const id = ev.id, volta = SECAO[tipo()], rk = etapa(), l = todos.map(i => i.id), nome = ev.nome, dev = todos.filter(i => i.canc === 'devolver').length; confirma(`Excluir ${nome}?`, `${dev ? `Atenção: ainda há ${plural(dev, 'devolução pendente', 'devoluções pendentes')}. ` : ''}Inscritos, jogos, placares e pagamentos deste evento são apagados de vez${rk ? ', e os pontos dele saem do ranking' : ''}. Os cadastros das pessoas continuam.`, 'Excluir evento', async () => { avisar('Excluindo…'); await limpaJogos(id); for (const i of l) await apaga(`eventos/${id}/inscritos/${i}`); await apaga('vista/' + id); if (carteiro) await apaga('enviados/' + id); if (rk) await apaga('resumos/' + id); await apaga('eventos/' + id); vai(volta); avisar(`${nome} foi excluído.`); }); },
   async sortear() {
     const k = atual(), l = ins.filter(i => chaveCat(i) === k && garantido(i)).map(i => i.id); sel = k;
     const p = M.embaralhar(l), draw = tor() ? R.sortear(novoId(), p, cfgT()) : { v: novoId(), p, rod: M.formato(l.length, ev.rods?.[k]).rodadas };
@@ -904,7 +996,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 document.addEventListener('submit', e => { if (e.target.id === 'login') return; e.preventDefault(); const t = e.target.dataset.f; if (t) roda(() => ENVIA[t](dlg?.x)); });
 document.addEventListener('input', e => { const er = $('#erro'); if (er) er.textContent = ''; if (e.target.id === 'busca') { busca = e.target.value; pinta(); } if (/^pid2?$/.test(e.target.id)) trocaPid(); if (/^(fmt|tam|adv)$/.test(e.target.id)) trocaFmt(); });
 document.addEventListener('change', e => { if (e.target.dataset.foto !== undefined) return void escolheFoto(e.target); if (e.target.dataset.c === 'rod') { const r = +e.target.value, k = atual(); roda(() => grava(() => db.doc('eventos/' + ev.id).update({ rods: { [k]: r } }))); } });
-setInterval(() => confereAvisos(), 20000);
+setInterval(() => { confereAvisos(); if (ev && !enviando) preparaEnvio(); }, 20000);
 setInterval(() => { if (rota.t === 'evento' && ev && sorteadas().length && ['quadras', 'jogos'].includes(rota.aba) && !document.hidden && !$('#c')?.contains(document.activeElement)) pinta(); }, 30000);
 
 // Uma versão nova recarrega a página: devolve a janela aberta e o que estava digitado.
