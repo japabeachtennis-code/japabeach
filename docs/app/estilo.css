@@ -67,3 +67,4 @@ fieldset{border:0;margin:0;padding:0}legend{font-weight:700;padding:0;margin-bot
 .login{max-width:440px;display:grid;gap:16px;margin:auto;width:100%}.lk.eu{display:flex;align-items:center;gap:10px;background:none;border:0;cursor:pointer}.ev strong{color:light-dark(#a34a00,#ffb067)}
 .cod2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--chip);border-radius:12px;padding:12px 14px}.cod2 b{font:700 22px/1 Unbounded,sans-serif;letter-spacing:.08em}.regras{display:grid;gap:10px;background:light-dark(#fdf0d3,#2b2a22);border-radius:14px;padding:16px}
 button:disabled{cursor:default;color:inherit;opacity:1}.btn:disabled{opacity:.5}span.nm{display:flex;cursor:default}
+.visao{background:#ece72b;color:#103058;font-weight:600;padding-block:8px}.visao .btn.b{background:#103058;color:#fff}
