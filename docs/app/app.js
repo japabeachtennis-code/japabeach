@@ -1,10 +1,11 @@
 // Japa Beach: telas do organizador e do atleta. O papel vem das regras do banco, não desta página.
 {
 const $ = s => document.querySelector(s), M = window.Motor, T = window.Temporada, R = window.Torneio;
-const N = window.Nuvem, ADM = N.admin, EU = N.user.uid, ARENA = '17997836868';
+// O organizador pode ver o aplicativo como atleta; a escolha vale só nesta aba.
+const N = window.Nuvem, COMO = N.admin && sessionStorage.getItem('visao') === 'atleta', ADM = N.admin && !COMO, EU = N.user.uid, ARENA = '17997836868';
 let eu = null, meus = {}, soltaMeus = {}, euPronto = ADM;
 // O atleta só enxerga os botões desta lista; as regras do banco recusam o resto de qualquer forma.
-const LIVRE = new Set(['inicio', 'secao', 'evento', 'aba', 'cat', 'catRank', 'passo', 'pessoaRank', 'fechar', 'sim', 'copiar', 'perfil', 'sair', 'inscrever', 'pagarEu', 'cancelaEu', 'tiraFoto', 'excluirConta']);
+const LIVRE = new Set(['inicio', 'secao', 'evento', 'aba', 'cat', 'catRank', 'passo', 'pessoaRank', 'fechar', 'sim', 'copiar', 'perfil', 'sair', 'inscrever', 'pagarEu', 'cancelaEu', 'tiraFoto', 'excluirConta', 'visao']);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const novoId = () => 'x' + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join('');
 const p2 = n => String(n).padStart(2, '0');
@@ -87,7 +88,7 @@ async function inicia() {
     abre();
   }, erroLeitura);
   db.doc('config/ranking').onSnapshot(s => { cfgRank = s.data() || {}; pinta(); }, erroLeitura);
-  if (!ADM) return db.doc('pessoas/' + EU).onSnapshot(s => { eu = s.data() || null; if (!euPronto && (eu || !s.metadata.fromCache)) { euPronto = true; if (!eu) mostra('perfil'); } pinta(); }, erroLeitura);
+  if (!ADM) return db.doc('pessoas/' + EU).onSnapshot(s => { eu = s.data() || null; if (!euPronto && (eu || !s.metadata.fromCache)) { euPronto = true; if (!eu && !COMO) mostra('perfil'); } pinta(); }, erroLeitura);
   db.collection('pessoas').onSnapshot(s => { pessoas = Object.fromEntries(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); espelha(); pinta(); }, erroLeitura);
 }
 
@@ -113,7 +114,7 @@ function espelha() {
 // Assina os dados do evento aberto uma única vez; troca só quando muda de evento.
 function abre() {
   const m = location.hash.match(/^#(cadastros|temporada|super|torneios)$|^#e-([a-z0-9]+)-([a-z]+)$/);
-  rota = !m || (!ADM && m[1] && m[1] !== 'temporada') ? { t: 'inicio' } : m[1] ? { t: m[1] } : { t: 'evento', id: m[2], aba: ABAS.some(a => a[0] === m[3]) ? m[3] : 'inscritos' };
+  rota = !m || (!ADM && m[1] === 'cadastros') ? { t: 'inicio' } : m[1] ? { t: m[1] } : { t: 'evento', id: m[2], aba: ABAS.some(a => a[0] === m[3]) ? m[3] : 'inscritos' };
   const id = rota.id || null;
   if ((ev?.id || null) !== id || (id && !soltar.length)) {
     soltar.forEach(f => f()); soltar = []; todos = []; ins = []; placares = {}; ocup = {}; prontos = new Set(); busca = ''; sel = '';
@@ -177,7 +178,7 @@ const avatares = i => i.n1 ? `<i class="avs">${avatar(pessoas[i.pid], i.n1)}${av
 // ---------- telas ----------
 function pinta() {
   const semEvento = rota.t !== 'evento' || !ev;
-  $('#topo').innerHTML = `<div class="logo"><div class="in"><button data-a="inicio" aria-label="Início"><img src="logo.png" alt="Japa Beach e Bar" width="420" height="252"></button>
+  $('#topo').innerHTML = `${COMO ? '<div class="visao"><div class="in lin esp"><span>Você está vendo como atleta.</span><button class="btn b" data-a="visao">Voltar para organizador</button></div></div>' : ''}<div class="logo"><div class="in"><button data-a="inicio" aria-label="Início"><img src="logo.png" alt="Japa Beach e Bar" width="420" height="252"></button>
     ${estado === 'ok' ? (semEvento ? (ADM ? '<div class="lin"><button class="lk" data-a="cadastros">Cadastros</button><button class="lk" data-a="sair">Sair</button></div>' : `<button class="lk eu" data-a="perfil">${avatar(eu, eu?.nome || '')}<span>Meu perfil</span></button>`) : !ADM ? '<button class="lk" data-a="inicio">Todos os eventos</button>' : `<button class="lk" data-a="secao" data-x="${SECAO[tipo()]}">${{ S: 'Todos os Supers', T: 'Todos os torneios', R: 'Voltar ao ranking' }[tipo()]}</button>`) : ''}</div></div>` + (estado !== 'ok' ? '' : semEvento ? topoInicio() : topoEvento());
   if (estado !== 'ok') {
     vistaChave = ''; $('#v').innerHTML = `<p class="vazio">${{ carregando: 'Carregando os eventos…', demora: 'Está demorando para carregar. Confira a internet: a tela aparece sozinha quando a conexão voltar.',
@@ -191,16 +192,16 @@ function pinta() {
     const comBusca = rota.t === 'cadastros' || (ev && sorteadas().length && rota.aba === 'jogos');
     $('#v').innerHTML = `<div class="in">${comBusca ? `<label>Buscar pessoa<input id="busca" type="search" autocomplete="off" value="${h(busca)}"></label>` : ''}<div id="c" style="display:grid;gap:22px"></div></div>`;
   }
-  $('#c').innerHTML = rota.t === 'cadastros' ? telaCadastros() : rota.t === 'temporada' ? telaTemporada() : rota.t === 'inicio' ? (ADM ? telaInicio() : inicioAtleta()) : rota.t !== 'evento' ? telaLista() : !ev ? '<p class="vazio">Este evento não existe mais.</p>'
+  $('#c').innerHTML = rota.t === 'cadastros' ? telaCadastros() : rota.t === 'temporada' ? telaTemporada() : rota.t === 'inicio' ? (ADM ? telaInicio() : inicioAtleta()) : rota.t !== 'evento' ? (ADM ? telaLista() : listaAtleta()) : !ev ? '<p class="vazio">Este evento não existe mais.</p>'
     : prontos.size < 3 ? '<p class="vazio">Carregando o evento…</p>' : { inscritos: ADM ? telaInscritos : telaAtleta, quadras: telaQuadras, jogos: telaJogos, classificacao: telaRanking }[rota.aba]();
   if (!ADM) document.querySelectorAll('#topo [data-a], #v [data-a]').forEach(b => { if (!LIVRE.has(b.dataset.a)) { if (/jg|cj|areia|nm/.test(b.className)) { b.removeAttribute('data-a'); b.disabled = true; } else b.remove(); } });
   if (pendente && (!pendente.id || (ev?.id === pendente.id && prontos.size === 3))) { const p = pendente; pendente = null; mostra(p.t, p.x, p.vals); }
 }
-const topoInicio = () => rota.t === 'inicio' ? `<div class="faixa"><div class="in"><h1>Japa Beach</h1><p>${ADM ? 'Escolha o que você quer organizar.' : eu ? `Oi, ${h(eu.nome.split(' ')[0])}! Escolha um evento e se inscreva.` : 'Complete o seu cadastro para se inscrever.'}</p></div></div>`
+const topoInicio = () => rota.t === 'inicio' ? `<div class="faixa"><div class="in"><h1>Japa Beach</h1><p>${ADM ? 'Escolha o que você quer organizar.' : eu ? `Oi, ${h(eu.nome.split(' ')[0])}! Escolha um evento e se inscreva.` : 'Complete o seu cadastro para se inscrever.'}</p>${ADM ? '<div><button class="btn b" data-a="visao">Ver como atleta</button></div>' : ''}</div></div>`
   : `<div class="faixa"><div class="in lin esp"><h1>${{ cadastros: 'Cadastros', temporada: `Ranking ${T.periodo(cfg().meses, passo, new Date()).nome}`, super: 'Super 8', torneios: 'Torneios' }[rota.t]}</h1><div class="lin">${rota.t === 'cadastros' ? '' : `<button class="btn" data-a="novo">${NOVO[tipoNovo()]}</button>`}<button class="btn b" data-a="inicio">Voltar ao início</button></div></div></div>`;
 function topoEvento() {
   const js = lista(), f = js.filter(j => j.res).length;
-  return `<div class="faixa"><div class="in"><div class="lin esp"><h1>${h(ev.nome)}</h1><button class="btn b" data-a="editar">Editar evento</button></div>
+  return `<div class="faixa"><div class="in"><div class="lin esp"><h1>${h(ev.nome)}</h1><div class="lin"><button class="btn b" data-a="editar">Editar evento</button>${ADM ? '<button class="btn b" data-a="visao">Ver como atleta</button>' : ''}</div></div>
     <p>${dataBR(ev.data)}, ${h(ev.hora)}. ${plural(ev.quadras, 'quadra', 'quadras')}, set até ${ev.games} games. ${js.length ? `${f} de ${js.length} jogos feitos.` : ''}</p></div></div>
     <nav aria-label="Partes do evento"><div class="in">${ABAS.map(([k, n]) => [k, tor() && k === 'classificacao' ? 'Tabela' : !ADM && k === 'inscritos' ? 'Inscrição' : n]).map(([k, n]) => `<button data-a="aba" data-x="${k}" aria-current="${rota.aba === k}">${n}</button>`).join('')}</div></nav>`;
 }
@@ -227,14 +228,21 @@ const situacao = (i, e) => !e.valor || i.pago ? 'Vaga garantida' : i.n1 && i['pg
 const comecou = e => Date.now() >= dataDe(e.data, e.hora).getTime();
 const emDuplaEv = e => tor(e);
 const preco = e => e.valor ? `${reais(e.valor)} por pessoa` : 'Grátis';
+const proximos = () => eventos.filter(e => e.data >= hojeISO()).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+const cartaoAt = e => `<button class="ev" data-a="evento" data-x="${h(e.id)}"><b>${h(e.nome)}</b><span>${{ S: 'Super 8, individual', T: 'Torneio de duplas', R: `Ranking, ${emDuplaEv(e) ? 'em duplas' : 'individual'}` }[tipo(e)]}</span><span>${dataBR(e.data)}, ${h(e.hora)}</span><span>${preco(e)}</span>${valendo(e).map(i => `<strong>${nomeCat(chaveCat(i))}: ${situacao(i, e)}</strong>`).join('')}</button>`;
 function inicioAtleta() {
-  const hoje = hojeISO(), l = eventos.filter(e => e.data >= hoje).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)), meu = l.filter(e => valendo(e).length), ant = eventos.filter(e => e.data < hoje).slice(0, 12);
-  const cartao = e => `<button class="ev" data-a="evento" data-x="${h(e.id)}"><b>${h(e.nome)}</b><span>${{ S: 'Super 8, individual', T: 'Torneio de duplas', R: `Ranking, ${emDuplaEv(e) ? 'em duplas' : 'individual'}` }[tipo(e)]}</span><span>${dataBR(e.data)}, ${h(e.hora)}</span><span>${preco(e)}</span>${valendo(e).map(i => `<strong>${nomeCat(chaveCat(i))}: ${situacao(i, e)}</strong>`).join('')}</button>`;
+  const l = proximos(), meu = l.filter(e => valendo(e).length), ant = eventos.filter(e => e.data < hojeISO()).slice(0, 12);
+  const opcao = (t, n, d, vazio) => { const q = l.filter(e => tipo(e) === t).length; return `<button data-a="secao" data-x="${SECAO[t]}"><b>${n}</b><span>${d}</span><small>${q ? plural(q, 'próximo evento', 'próximos eventos') : vazio}</small></button>`; };
   return `${eu ? '' : '<div class="sorteio"><h2>Complete o seu cadastro</h2><p>Falta pouco: nome, telefone e CPF. A foto é opcional.</p><div><button class="btn" data-a="perfil">Preencher cadastro</button></div></div>'}
-    ${meu.length ? `<h2>Minhas inscrições</h2><div class="evs">${meu.map(cartao).join('')}</div>` : ''}
-    <h2>${meu.length ? 'Outros eventos' : 'Próximos eventos'}</h2>${l.length > meu.length ? `<div class="evs">${l.filter(e => !meu.includes(e)).map(cartao).join('')}</div>` : `<p class="vazio">${meu.length ? 'Nenhum outro evento aberto agora.' : 'Nenhum evento aberto agora. Quando o Japa abrir um, ele aparece aqui.'}</p>`}
-    <div><button class="btn b" data-a="secao" data-x="temporada">Ver o ranking</button></div>
+    <div class="tres">${opcao('S', 'Super 8', 'Inscrição individual, com um parceiro diferente a cada rodada.', 'Nenhum Super 8 marcado agora')}${opcao('R', 'Ranking', 'Etapas que valem pontos e a classificação de cada categoria.', 'Ver a classificação')}${opcao('T', 'Torneios', 'Inscrição em dupla, com grupos e mata-mata.', 'Nenhum torneio marcado agora')}</div>
+    ${meu.length ? `<h2>Minhas inscrições</h2><div class="evs">${meu.map(cartaoAt).join('')}</div>` : ''}
+    <h2>${meu.length ? 'Outros eventos' : 'Próximos eventos'}</h2>${l.length > meu.length ? `<div class="evs">${l.filter(e => !meu.includes(e)).map(cartaoAt).join('')}</div>` : `<p class="vazio">${meu.length ? 'Nenhum outro evento aberto agora.' : 'Nenhum evento aberto agora. Quando o Japa abrir um, ele aparece aqui.'}</p>`}
     ${ant.length ? `<h2>Já aconteceram</h2><div class="evs">${ant.map(e => cartaoEv(e, true)).join('')}</div>` : ''}`;
+}
+function listaAtleta() {
+  const t = tipoNovo(), l = proximos().filter(e => tipo(e) === t), ant = eventos.filter(e => tipo(e) === t && e.data < hojeISO()).slice(0, 12);
+  return `<h2>Próximos</h2>${l.length ? `<div class="evs">${l.map(cartaoAt).join('')}</div>` : `<p class="vazio">Nenhum ${t === 'T' ? 'torneio' : 'Super 8'} marcado agora. Quando o Japa abrir um, ele aparece aqui.</p>`}
+    ${ant.length ? `<h2>Já aconteceram</h2><div class="evs">${ant.map(e => cartaoEv(e)).join('')}</div>` : ''}`;
 }
 // Categorias em que dá para se inscrever agora: abertas, sem sorteio e em que a pessoa ainda não está.
 const livresPara = () => comecou(ev) ? [] : abertas(ev).filter(k => !ev.draws[k] && !valendo(ev).some(i => chaveCat(i) === k));
@@ -506,9 +514,9 @@ const JANELAS = {
   },
   perfil() {
     const novo = !eu, p = eu || { email: N.user.email };
-    return `<form data-f="perfil">${novo ? '<h2 id="dt">Seu cadastro</h2><p>O nome e a foto aparecem para os outros atletas. Telefone, CPF e e-mail só a organização do Japa vê.</p>' : cab('Meu perfil')}${camposPessoa(p)}
+    return `<form data-f="perfil">${novo ? (COMO ? cab('Seu cadastro') : '<h2 id="dt">Seu cadastro</h2>') + '<p>O nome e a foto aparecem para os outros atletas. Telefone, CPF e e-mail só a organização do Japa vê.</p>' : cab('Meu perfil')}${camposPessoa(p)}
     ${novo ? '<label class="ck"><input type="checkbox" id="aceite"><span>Autorizo o Japa Beach a usar estes dados para as minhas inscrições</span></label>' : `<div class="cod2"><span>Seu código de dupla</span><b id="cod">${h(eu.cod || '')}</b><button type="button" class="btn b" data-a="copiar" data-x="cod">Copiar</button></div><p class="nota">Passe este código para quem for inscrever você em uma dupla.</p>`}
-    ${err}<button class="btn">${novo ? 'Concluir cadastro' : 'Salvar'}</button><div class="lin"><button type="button" class="btn b" data-a="sair">Sair da conta</button>${novo ? '' : '<button type="button" class="btn p" data-a="excluirConta">Excluir minha conta</button>'}</div></form>`;
+    ${err}<button class="btn">${novo ? 'Concluir cadastro' : 'Salvar'}</button><div class="lin"><button type="button" class="btn b" data-a="sair">Sair da conta</button>${novo || COMO ? '' : '<button type="button" class="btn p" data-a="excluirConta">Excluir minha conta</button>'}</div></form>`;
   },
   excluirConta: () => `<form data-f="excluirConta">${cab('Excluir minha conta')}<p>Seu cadastro, sua foto e seu login são apagados de vez. Seu nome continua nos eventos em que você já se inscreveu. Se tiver uma inscrição aberta, cancele antes.</p><label>Digite a sua senha para confirmar<input id="senha" type="password" autocomplete="current-password"></label>${err}<button class="btn p">Excluir minha conta</button></form>`,
   inscrever: () => { const l = livresPara(); return `<form data-f="inscrever">${cab(h(ev.nome))}<label>Categoria<select id="cat">${opcoes([...(l.length === 1 ? [] : [['', 'Escolha']]), ...l.map(k => [k, nomeCat(k)])], '')}</select></label>
@@ -573,7 +581,7 @@ function mostra(t, x, vals) {
   if (vals) for (const [id, v] of Object.entries(vals)) { const e = document.getElementById(id); if (e) { if (/radio|checkbox/.test(e.type)) e.checked = v; else e.value = v; } }
   trocaPid(); trocaFmt();
 }
-$('#dlg').addEventListener('cancel', e => { if (!ADM && !eu) e.preventDefault(); });
+$('#dlg').addEventListener('cancel', e => { if (!ADM && !eu && !COMO) e.preventDefault(); });
 const fecha = () => { dlg = null; const d = $('#dlg'); if (d.open) d.close(); };
 $('#dlg').addEventListener('close', () => { dlg = null; });
 function trocaPid() { for (const s of ['', '2']) { const e = document.getElementById('pid' + s); if (e) $('#novos' + s).hidden = !!e.value; } }
@@ -747,7 +755,9 @@ const ENVIA = {
   }
 };
 const FAZ = {
-  perfil: () => mostra('perfil'), sair: () => N.sair(), excluirConta: () => mostra('excluirConta'), pagarEu: x => mostra('pagarEu', x),
+  perfil: () => mostra('perfil'), sair: () => { sessionStorage.removeItem('visao'); return N.sair(); },
+  // Espera a cópia dos atletas ser gravada antes de trocar de visão.
+  async visao() { if (!N.admin) return; if (ADM && ev) { avisar('Abrindo como atleta…'); await new Promise(f => setTimeout(f, 1500)); } if (ADM) sessionStorage.setItem('visao', 'atleta'); else sessionStorage.removeItem('visao'); location.reload(); }, excluirConta: () => mostra('excluirConta'), pagarEu: x => mostra('pagarEu', x),
   inscrever: () => eu ? mostra('inscrever') : mostra('perfil'),
   cancelaEu: x => {
     const i = valendo(ev).find(y => y.id === x), id = ev.id, pagou = i.pago || i.pg1 || i.pg2;

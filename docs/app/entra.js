@@ -30,6 +30,6 @@ document.addEventListener('submit', async e => {
 N.escuta(u => {
   if (!u) { if (aberto) return location.reload(); return mostra('entrar'); }
   if (aberto) return; aberto = true; $('#v').innerHTML = '<p class="vazio">Carregando…</p>'; $('#topo').innerHTML = '';
-  const s = document.createElement('script'); s.src = 'app.js?v=6dc4f94a'; document.body.append(s);
+  const s = document.createElement('script'); s.src = 'app.js?v=dfd59f6f'; document.body.append(s);
 });
 }
