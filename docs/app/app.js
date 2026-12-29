@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s), M = window.Motor, T = window.Temporada
 const N = window.Nuvem, COMO = N.admin && sessionStorage.getItem('visao') === 'atleta', ADM = N.admin && !COMO, EU = N.user.uid, ARENA = '17997836868';
 let eu = null, meus = {}, soltaMeus = {}, euPronto = ADM;
 // O atleta só enxerga os botões desta lista; as regras do banco recusam o resto de qualquer forma.
-const LIVRE = new Set(['inicio', 'secao', 'evento', 'aba', 'cat', 'catRank', 'passo', 'pessoaRank', 'fechar', 'sim', 'copiar', 'perfil', 'sair', 'inscrever', 'pagarEu', 'cancelaEu', 'tiraFoto', 'excluirConta', 'visao']);
+const LIVRE = new Set(['inicio', 'secao', 'evento', 'aba', 'cat', 'catRank', 'passo', 'pessoaRank', 'fechar', 'sim', 'copiar', 'perfil', 'sair', 'inscrever', 'pagarEu', 'cancelaEu', 'tiraFoto', 'excluirConta', 'visao', 'avisos', 'abreAviso']);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const novoId = () => 'x' + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join('');
 const p2 = n => String(n).padStart(2, '0');
@@ -83,7 +83,7 @@ async function inicia() {
   const relogio = setTimeout(() => { if (estado === 'carregando') { estado = 'demora'; pinta(); } }, 10000);
   db.collection('eventos').onSnapshot(s => {
     eventos = s.docs.map(d => { const e = d.data(); return { id: d.id, ...e, draws: { ...(e.draw ? { X: e.draw } : {}), ...e.draws } }; }).sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora));
-    etapas = null; if (!ADM) segueMeus();
+    etapas = null; if (!ADM) { segueMeus(); segueVistas(); confereAvisos(); }
     if (!s.metadata.fromCache || eventos.length) { clearTimeout(relogio); estado = 'ok'; }
     abre();
   }, erroLeitura);
@@ -96,7 +96,7 @@ async function inicia() {
 function segueMeus() {
   const quer = new Set(eventos.filter(e => e.data >= hojeISO() || e.id === rota.id).map(e => e.id));
   for (const id of Object.keys(soltaMeus)) if (!quer.has(id)) { soltaMeus[id](); delete soltaMeus[id]; delete meus[id]; }
-  for (const id of quer) soltaMeus[id] ||= N.minhas(id, l => { meus[id] = l; pinta(); }, erroLeitura);
+  for (const id of quer) soltaMeus[id] ||= N.minhas(id, l => { meus[id] = l; segueVistas(); confereAvisos(); pinta(); }, erroLeitura);
 }
 // Cópia pública do evento para os atletas: só nomes confirmados, fotos e jogos, sem pagamento nem dados pessoais.
 let tEspelho, espelhos = {};
@@ -179,7 +179,7 @@ const avatares = i => i.n1 ? `<i class="avs">${avatar(pessoas[i.pid], i.n1)}${av
 function pinta() {
   const semEvento = rota.t !== 'evento' || !ev;
   $('#topo').innerHTML = `${COMO ? '<div class="visao"><div class="in lin esp"><span>Você está vendo como atleta.</span><button class="btn b" data-a="visao">Voltar para organizador</button></div></div>' : ''}<div class="logo"><div class="in"><button data-a="inicio" aria-label="Início"><img src="logo.png" alt="Japa Beach e Bar" width="420" height="252"></button>
-    ${estado === 'ok' ? (semEvento ? (ADM ? '<div class="lin"><button class="lk" data-a="cadastros">Cadastros</button><button class="lk" data-a="sair">Sair</button></div>' : `<button class="lk eu" data-a="perfil">${avatar(eu, eu?.nome || '')}<span>Meu perfil</span></button>`) : !ADM ? '<button class="lk" data-a="inicio">Todos os eventos</button>' : `<button class="lk" data-a="secao" data-x="${SECAO[tipo()]}">${{ S: 'Todos os Supers', T: 'Todos os torneios', R: 'Voltar ao ranking' }[tipo()]}</button>`) : ''}</div></div>` + (estado !== 'ok' ? '' : semEvento ? topoInicio() : topoEvento());
+    ${estado === 'ok' ? (semEvento ? (ADM ? '<div class="lin"><button class="lk" data-a="cadastros">Cadastros</button><button class="lk" data-a="sair">Sair</button></div>' : `<div class="lin">${sino()}<button class="lk eu" data-a="perfil">${avatar(eu, eu?.nome || '')}<span>Meu perfil</span></button></div>`) : !ADM ? `<div class="lin">${sino()}<button class="lk" data-a="inicio">Todos os eventos</button></div>` : `<button class="lk" data-a="secao" data-x="${SECAO[tipo()]}">${{ S: 'Todos os Supers', T: 'Todos os torneios', R: 'Voltar ao ranking' }[tipo()]}</button>`) : ''}</div></div>` + (estado !== 'ok' ? '' : semEvento ? topoInicio() : topoEvento());
   if (estado !== 'ok') {
     vistaChave = ''; $('#v').innerHTML = `<p class="vazio">${{ carregando: 'Carregando os eventos…', demora: 'Está demorando para carregar. Confira a internet: a tela aparece sozinha quando a conexão voltar.',
       fechado: 'Esta tela é só dos organizadores do Japa Beach Tennis. Para entrar, o dono precisa convidar você como editor.', erro: 'Não consegui abrir os dados. Confira a internet, feche e abra de novo.' }[estado]}</p>`;
@@ -230,11 +230,78 @@ const emDuplaEv = e => tor(e);
 const preco = e => e.valor ? `${reais(e.valor)} por pessoa` : 'Grátis';
 const proximos = () => eventos.filter(e => e.data >= hojeISO()).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
 const cartaoAt = e => `<button class="ev" data-a="evento" data-x="${h(e.id)}"><b>${h(e.nome)}</b><span>${{ S: 'Super 8, individual', T: 'Torneio de duplas', R: `Ranking, ${emDuplaEv(e) ? 'em duplas' : 'individual'}` }[tipo(e)]}</span><span>${dataBR(e.data)}, ${h(e.hora)}</span><span>${preco(e)}</span>${valendo(e).map(i => `<strong>${nomeCat(chaveCat(i))}: ${situacao(i, e)}</strong>`).join('')}</button>`;
+// ---------- meus jogos e avisos ----------
+// Eventos sorteados em que a pessoa joga: acompanha a cópia pública de cada um, mesmo com outro evento aberto na tela.
+let vistas = {}, soltaVistas = {}, avisos = [];
+const GAVETA = 'avisos-' + EU;
+try { avisos = JSON.parse(localStorage.getItem(GAVETA)) || []; } catch { avisos = []; }
+const guardaAvisos = () => { avisos = avisos.slice(-60); try { localStorage.setItem(GAVETA, JSON.stringify(avisos)); } catch { /* sem espaço no aparelho */ } };
+function segueVistas() {
+  if (ADM) return; const quer = new Set(eventos.filter(e => valendo(e).some(i => e.draws[chaveCat(i)])).map(e => e.id));
+  for (const id of Object.keys(soltaVistas)) if (!quer.has(id)) { soltaVistas[id](); delete soltaVistas[id]; delete vistas[id]; }
+  for (const id of quer) soltaVistas[id] ||= db.doc('vista/' + id).onSnapshot(s => { if (s.exists()) vistas[id] = s.data(); else delete vistas[id]; confereAvisos(); pinta(); }, erroLeitura);
+}
+// Faz uma conta com os dados de outro evento e devolve os da tela logo depois.
+function noEv(e, v, fn) {
+  const antes = [ev, todos, ins, placares, ocup];
+  try { ev = e; todos = ins = v.ins; placares = v.placares; ocup = v.quadras; return fn(); } finally { [ev, todos, ins, placares, ocup] = antes; }
+}
+// Os jogos da pessoa no evento, um bloco por categoria, com o lado dela sempre em "eu".
+function meusJogos(e) {
+  const v = vistas[e.id]; if (!v) return [];
+  return noEv(e, v, () => {
+    const meu = v.ins.filter(i => i.pid === EU || i.pid2 === EU).map(i => i.id), { est } = plano(lista());
+    return sorteadas().flatMap(k => {
+      const d = e.draws[k], id = d.p.find(x => meu.includes(x)); if (!id || d.p.some(x => !v.ins.some(i => i.id === x))) return [];
+      const jogos = jogosDe(k).filter(j => [...j.a, ...j.b].includes(id)).map(j => {
+        const l = j.a.includes(id) ? 'a' : 'b', o = l === 'a' ? 'b' : 'a', par = j[l].filter(x => x !== id).map(nomeDe)[0] || '';
+        return { ...j, com: par, contra: lado(j, o), certo: !!j[o].length, est: est[j.k], eu: j.res?.[l], eles: j.res?.[o], venceu: j.res && +j.res[l] > +j.res[o], nome: tor() ? nomeJogo(j) : `Rodada ${j.r + 1}` };
+      });
+      const fim = acabou(k) ? (tor() ? R.colocacao(d, placares) : ranking(k)).find(x => x.id === id)?.pos : 0;
+      return [{ k, d, id, jogos, fim, dupla: tor() }];
+    });
+  });
+}
+const quadraHora = j => j.est?.on ? `Agora, na quadra ${j.est.c}` : `Por volta das ${hora(j.est.t)}, quadra ${j.est.c}`;
+const adversario = j => `${j.com ? `Com ${j.com}, contra ` : 'Contra '}${j.certo ? j.contra : j.contra.replace(/^(Vencedor|Perdedor)/, x => x.toLowerCase()).replace(/^/, 'o ')}`;
+const daFase = f => f === 'Disputa de 3º lugar' ? 'a disputa de 3º lugar' : /^Semifinal|^Final/.test(f) ? 'a ' + f.toLowerCase() : /avos/.test(f) && /^\d/.test(f) ? 'os ' + f : 'as ' + f.toLowerCase();
+function telaMeus(e, titulo) {
+  return meusJogos(e).map(b => {
+    const falta = b.jogos.filter(j => !j.res).sort((x, y) => x.est.t - y.est.t), feitos = b.jogos.filter(j => j.res), prox = falta[0];
+    return `<section class="meus"><h2>${titulo ? h(e.nome) : 'Meus jogos'}</h2><p class="nota">${nomeCat(b.k)}${e.data === hojeISO() ? '' : `, ${dataBR(e.data)}`}</p>
+      ${b.fim ? `<p class="fim">Você terminou em ${b.fim}º lugar.</p>` : prox ? `<div class="prox ${prox.est.on ? 'on' : ''}"><span>${prox.est.on ? 'É a sua vez' : 'Seu próximo jogo'}</span><b>${quadraHora(prox)}</b><span>${h(adversario(prox))}</span><span>${prox.nome}</span></div>` : '<p class="nota">Nenhum jogo marcado para você agora. Se você passar de fase, o próximo jogo aparece aqui.</p>'}
+      ${falta.length > 1 ? `<ul>${falta.slice(1).map(j => `<li><b>${quadraHora(j)}</b><span>${h(adversario(j))}</span></li>`).join('')}</ul>` : ''}
+      ${feitos.length ? `<h3>Resultados</h3><ul>${feitos.map(j => `<li><b>${j.venceu ? 'Você venceu' : 'Você perdeu'} por ${+j.eu} x ${+j.eles}${j.res.wo ? ', W.O.' : ''}</b><span>${h(adversario(j))}</span></li>`).join('')}</ul>` : ''}
+      ${titulo ? `<div><button class="btn b" data-a="evento" data-x="${h(e.id)}">Abrir o evento</button></div>` : ''}</section>`;
+  }).join('');
+}
+// Compara o estado do evento com o que a pessoa já recebeu. Cada aviso tem uma chave, então nunca chega duas vezes.
+const PERTO = 30 * 6e4;
+function confereAvisos() {
+  if (ADM) return; const tem = new Set(avisos.map(a => a.k)), novos = [];
+  const novo = (e, k, t) => { if (!tem.has(k)) { tem.add(k); novos.push({ k, e: e.id, n: e.nome, t, at: Date.now() }); } };
+  for (const e of eventos) for (const b of meusJogos(e)) {
+    const falta = b.jogos.filter(j => !j.res).sort((x, y) => x.est.t - y.est.t), p = falta[0], feitos = b.jogos.filter(j => j.res), gr = b.d.fmt !== 'mm';
+    if (p && !feitos.length) novo(e, `s.${b.d.v}`, `Os seus jogos saíram. O primeiro é em ${dataBR(e.data)}, por volta das ${hora(p.est.t)}. ${adversario(p)}.`);
+    for (const j of feitos) novo(e, `p.${j.k}.${+j.eu}x${+j.eles}`, `Placar: você ${j.venceu ? 'venceu' : 'perdeu'} por ${+j.eu} x ${+j.eles}. ${adversario(j)}.`);
+    for (const j of b.jogos) if (j.ko && (gr || feitos.some(f => f.ko && f.r < j.r))) novo(e, `f.${j.k}`, j.fase === 'Disputa de 3º lugar' ? 'Você vai jogar a disputa de 3º lugar.' : `Você passou para ${daFase(j.fase)}!${j.res ? '' : ` ${adversario(j)}, por volta das ${hora(j.est.t)}.`}`);
+    if (p?.est.on) novo(e, `q.${chamada(p)}`, `É a sua vez! Vá para a quadra ${p.est.c}. ${adversario(p)}.`);
+    else if (p?.certo && p.est.t - Date.now() < PERTO && Date.now() > dataDe(e.data, e.hora).getTime() - PERTO) novo(e, `h.${p.k}`, `Seu próximo jogo é por volta das ${hora(p.est.t)}, quadra ${p.est.c}. ${adversario(p)}.`);
+    if (b.fim) novo(e, `c.${b.d.v}`, b.fim === 1 ? `Parabéns! Você ficou em 1º lugar em ${nomeCat(b.k)}.` : `Seus jogos terminaram. Você ficou em ${b.fim}º lugar em ${nomeCat(b.k)}.`);
+  }
+  if (!novos.length) return; avisos.push(...novos); guardaAvisos();
+  avisar(novos.length === 1 ? novos[0].t : `Você tem ${novos.length} avisos novos. ${novos.at(-1).t}`); navigator.vibrate?.(200);
+}
+const chamada = j => `${j.k}.${j.est.c}.${j.est.t}`;
+const sino = () => { const n = avisos.filter(a => !a.lido).length; return `<button class="lk sino" data-a="avisos" aria-label="Avisos${n ? `, ${plural(n, 'novo', 'novos')}` : ''}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>${n ? `<b>${n > 9 ? '9+' : n}</b>` : ''}</button>`; };
+
 function inicioAtleta() {
   const l = proximos(), meu = l.filter(e => valendo(e).length), ant = eventos.filter(e => e.data < hojeISO()).slice(0, 12);
   const opcao = (t, n, d, vazio) => { const q = l.filter(e => tipo(e) === t).length; return `<button data-a="secao" data-x="${SECAO[t]}"><b>${n}</b><span>${d}</span><small>${q ? plural(q, 'próximo evento', 'próximos eventos') : vazio}</small></button>`; };
   return `${eu ? '' : '<div class="sorteio"><h2>Complete o seu cadastro</h2><p>Falta pouco: nome, telefone e CPF. A foto é opcional.</p><div><button class="btn" data-a="perfil">Preencher cadastro</button></div></div>'}
+    ${meu.filter(e => e.data === hojeISO()).map(e => telaMeus(e, true)).join('')}
     <div class="tres">${opcao('S', 'Super 8', 'Inscrição individual, com um parceiro diferente a cada rodada.', 'Nenhum Super 8 marcado agora')}${opcao('R', 'Ranking', 'Etapas que valem pontos e a classificação de cada categoria.', 'Ver a classificação')}${opcao('T', 'Torneios', 'Inscrição em dupla, com grupos e mata-mata.', 'Nenhum torneio marcado agora')}</div>
+    ${meu.filter(e => e.data !== hojeISO()).map(e => telaMeus(e, true)).join('')}
     ${meu.length ? `<h2>Minhas inscrições</h2><div class="evs">${meu.map(cartaoAt).join('')}</div>` : ''}
     <h2>${meu.length ? 'Outros eventos' : 'Próximos eventos'}</h2>${l.length > meu.length ? `<div class="evs">${l.filter(e => !meu.includes(e)).map(cartaoAt).join('')}</div>` : `<p class="vazio">${meu.length ? 'Nenhum outro evento aberto agora.' : 'Nenhum evento aberto agora. Quando o Japa abrir um, ele aparece aqui.'}</p>`}
     ${ant.length ? `<h2>Já aconteceram</h2><div class="evs">${ant.map(e => cartaoEv(e, true)).join('')}</div>` : ''}`;
@@ -252,7 +319,7 @@ function telaAtleta() {
     return `<div class="sorteio"><h2>${nomeCat(chaveCat(i))}</h2>${i.n1 ? `<p>Dupla: ${h(i.nome)}</p>` : ''}<p><b>${situacao(i, ev)}</b></p><div class="lin">${falta ? `<button class="btn" data-a="pagarEu" data-x="${h(i.id)}">Pagar o Pix</button>` : ''}
       ${fora || sort ? `<a class="btn b" href="${h(zap(ARENA, `Oi! Aqui é ${eu?.nome || ''}. Preciso falar sobre a minha inscrição no ${ev.nome}, ${nomeCat(chaveCat(i))}.`))}" target="_blank" rel="noopener">Falar com a administração</a>` : `<button class="btn p" data-a="cancelaEu" data-x="${h(i.id)}">Cancelar inscrição</button>`}</div></div>`; };
   const dev = (meus[ev.id] || []).filter(i => i.canc);
-  return `${minhas.map(cartao).join('')}
+  return `${telaMeus(ev)}${minhas.map(cartao).join('')}
     ${pode.length ? `<div class="lin"><button class="btn" data-a="inscrever">${minhas.length ? 'Entrar em outra categoria' : 'Quero me inscrever'}</button></div>` : minhas.length ? '' : `<p class="vazio">${comecou(ev) ? 'As inscrições deste evento já encerraram.' : 'As categorias deste evento já foram sorteadas.'}</p>`}
     ${dev.map(i => `<p class="nota">${nomeCat(chaveCat(i))}: inscrição cancelada. ${{ devolver: 'O Japa vai devolver o seu Pix.', devolvido: 'O valor já foi devolvido.', retido: 'Cancelada fora do prazo, sem devolução.' }[i.canc]}</p>`).join('')}
     <dl class="dados"><dt>Formato</dt><dd>${emDuplaEv(ev) ? 'Duplas inscritas juntas' : 'Individual, com parceiro diferente a cada rodada'}</dd><dt>Valor</dt><dd>${preco(ev)}</dd><dt>Categorias</dt><dd style="white-space:pre-line">${h(listaCats(ev))}</dd></dl><p class="nota">${h(regras())}</p>
@@ -404,7 +471,7 @@ function telaJogos() {
     const folga = ev.draws[k].p.filter(p => !l.some(j => j.a.includes(p) || j.b.includes(p)));
     return `<section><h3>Rodada ${r + 1}${folga.length ? `<span>Descansa: ${h(folga.map(nomeDe).join(', '))}</span>` : ''}</h3>${x.map(j => linhaJogo(j, est)).join('')}</section>`;
   }).join('');
-  return `${escolheCat(true)}${avisoChave()}<div class="lin"><button class="btn b" data-a="texto" data-x="jogos">Enviar tabela de jogos</button></div>${html ? `<div class="rds">${html}</div>` : '<p class="vazio">Nenhum jogo com essa pessoa.</p>'}`;
+  return `${ADM ? '' : telaMeus(ev)}${escolheCat(true)}${avisoChave()}<div class="lin"><button class="btn b" data-a="texto" data-x="jogos">Enviar tabela de jogos</button></div>${html ? `<div class="rds">${html}</div>` : '<p class="vazio">Nenhum jogo com essa pessoa.</p>'}`;
 }
 function podio(k) {
   if (tor()) { const p = R.podio(ev.draws[k], placares); return `<div class="camp"><p>${tit(k)}dupla campeã</p><b>${h(nomeDe(p.c))}</b><p>2º lugar: ${h(nomeDe(p.v))}${p.t ? `<br>3º lugar: ${h(nomeDe(p.t))}` : ''}</p></div>`; }
@@ -511,6 +578,10 @@ const JANELAS = {
       : '<p>Para gerar a cobrança, preencha o valor da inscrição e a chave Pix do evento.</p><button class="btn" data-a="editar">Editar evento</button>'}
     <button class="btn b" data-a="pagar" data-x="${h(s ? `${id}.${s}` : id)}" data-y="${pago ? '' : 'sim'}">${pago ? 'Desmarcar pagamento' : 'Confirmar que o Pix caiu'}</button>
     <p class="nota">Só confirme depois de ver o dinheiro na conta. O aplicativo não vê o seu banco.</p></div>`;
+  },
+  avisos() {
+    const l = avisos.slice().reverse(), novos = new Set(avisos.filter(a => !a.lido).map(a => a.k)); avisos.forEach(a => { a.lido = 1; }); guardaAvisos(); pinta();
+    return `<div class="cx">${cab('Avisos')}${l.length ? `<ul class="lavs">${l.map(a => `<li><button data-a="abreAviso" data-x="${h(a.e)}" class="${novos.has(a.k) ? 'nv' : ''}"><b>${h(a.n)}</b><span>${h(a.t)}</span><small>${dataHora(a.at)}</small></button></li>`).join('')}</ul>` : '<p>Nenhum aviso ainda. Depois do sorteio, os seus horários, placares e mudanças de fase aparecem aqui.</p>'}<p class="nota">Os avisos chegam com o aplicativo aberto. O horário dos jogos é uma previsão e muda conforme as partidas terminam.</p></div>`;
   },
   perfil() {
     const novo = !eu, p = eu || { email: N.user.email };
@@ -755,6 +826,7 @@ const ENVIA = {
   }
 };
 const FAZ = {
+  avisos: () => mostra('avisos'), abreAviso: x => { fecha(); if (eventos.some(e => e.id === x)) vai(`e-${x}-jogos`); },
   perfil: () => mostra('perfil'), sair: () => { sessionStorage.removeItem('visao'); return N.sair(); },
   // Espera a cópia dos atletas ser gravada antes de trocar de visão.
   async visao() { if (!N.admin) return; if (ADM && ev) { avisar('Abrindo como atleta…'); await new Promise(f => setTimeout(f, 1500)); } if (ADM) sessionStorage.setItem('visao', 'atleta'); else sessionStorage.removeItem('visao'); location.reload(); }, excluirConta: () => mostra('excluirConta'), pagarEu: x => mostra('pagarEu', x),
@@ -832,6 +904,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 document.addEventListener('submit', e => { if (e.target.id === 'login') return; e.preventDefault(); const t = e.target.dataset.f; if (t) roda(() => ENVIA[t](dlg?.x)); });
 document.addEventListener('input', e => { const er = $('#erro'); if (er) er.textContent = ''; if (e.target.id === 'busca') { busca = e.target.value; pinta(); } if (/^pid2?$/.test(e.target.id)) trocaPid(); if (/^(fmt|tam|adv)$/.test(e.target.id)) trocaFmt(); });
 document.addEventListener('change', e => { if (e.target.dataset.foto !== undefined) return void escolheFoto(e.target); if (e.target.dataset.c === 'rod') { const r = +e.target.value, k = atual(); roda(() => grava(() => db.doc('eventos/' + ev.id).update({ rods: { [k]: r } }))); } });
+setInterval(() => confereAvisos(), 20000);
 setInterval(() => { if (rota.t === 'evento' && ev && sorteadas().length && ['quadras', 'jogos'].includes(rota.aba) && !document.hidden && !$('#c')?.contains(document.activeElement)) pinta(); }, 30000);
 
 // Uma versão nova recarrega a página: devolve a janela aberta e o que estava digitado.
