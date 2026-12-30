@@ -5,7 +5,7 @@ let modo = 'entrar', aberto = false;
 const TX = { entrar: ['Entrar', 'Entrar', 'Entre para ver os eventos e se inscrever.'], criar: ['Criar conta', 'Criar conta', 'Comece pelo e-mail e pela senha. Na próxima tela você preenche o seu cadastro e pode colocar a sua foto.'], senha: ['Esqueci a senha', 'Enviar link', 'Digite o seu e-mail. Você recebe um link para criar uma senha nova.'] };
 function mostra(m) {
   modo = m; const email = $('#lemail')?.value || '';
-  $('#topo').innerHTML = '<div class="logo"><div class="in"><img src="logo.png" alt="Japa Beach e Bar" width="420" height="252"></div></div><div class="faixa"><div class="in"><h1>Japa Beach</h1><p>Super 8, ranking e torneios de beach tennis.</p></div></div>';
+  $('#topo').innerHTML = '<div class="logo"><div class="in"><img src="logo.png" alt="Japa Beach e Bar" width="420" height="252"></div></div><div id="cena"></div>'; Cena.poe($('#cena'), m === 'criar' ? 'Vem jogar com a gente!' : m === 'senha' ? 'Calma, a gente resolve.' : 'Oi! Bora jogar?', true);
   $('#v').innerHTML = `<div class="in"><form id="login" class="login" novalidate><h2>${TX[m][0]}</h2><p>${TX[m][2]}</p>
     <label>E-mail<input id="lemail" type="email" autocomplete="email"></label>
     ${m === 'senha' ? '' : `<label>Senha<input id="lsenha" type="password" autocomplete="${m === 'criar' ? 'new-password' : 'current-password'}">${m === 'criar' ? '<small>Pelo menos 8 caracteres.</small>' : ''}</label>`}
@@ -30,6 +30,6 @@ document.addEventListener('submit', async e => {
 N.escuta(u => {
   if (!u) { if (aberto) return location.reload(); return mostra('entrar'); }
   if (aberto) return; aberto = true; $('#v').innerHTML = '<p class="vazio">Carregando…</p>'; $('#topo').innerHTML = '';
-  const s = document.createElement('script'); s.src = 'app.js?v=41064aec'; document.body.append(s);
+  const s = document.createElement('script'); s.src = 'app.js?v=85b841f1'; document.body.append(s);
 });
 }

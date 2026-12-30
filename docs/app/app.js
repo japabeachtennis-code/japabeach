@@ -180,7 +180,8 @@ const avatares = i => i.n1 ? `<i class="avs">${avatar(pessoas[i.pid], i.n1)}${av
 function pinta() {
   const semEvento = rota.t !== 'evento' || !ev;
   $('#topo').innerHTML = `${COMO ? '<div class="visao"><div class="in lin esp"><span>Você está vendo como atleta.</span><button class="btn b" data-a="visao">Voltar para organizador</button></div></div>' : ''}<div class="logo"><div class="in"><button data-a="inicio" aria-label="Início"><img src="logo.png" alt="Japa Beach e Bar" width="420" height="252"></button>
-    ${estado === 'ok' ? (semEvento ? (ADM ? '<div class="lin"><button class="lk" data-a="cadastros">Cadastros</button><button class="lk" data-a="sair">Sair</button></div>' : `<div class="lin">${sino()}<button class="lk eu" data-a="perfil">${avatar(eu, eu?.nome || '')}<span>Meu perfil</span></button></div>`) : !ADM ? `<div class="lin">${sino()}<button class="lk" data-a="inicio">Todos os eventos</button></div>` : `<button class="lk" data-a="secao" data-x="${SECAO[tipo()]}">${{ S: 'Todos os grupos', T: 'Todos os torneios', R: 'Voltar ao ranking' }[tipo()]}</button>`) : ''}</div></div>` + (estado !== 'ok' ? '' : semEvento ? topoInicio() : topoEvento());
+    ${estado === 'ok' ? (semEvento ? (ADM ? '<div class="lin"><button class="lk" data-a="cadastros">Cadastros</button><button class="lk" data-a="sair">Sair</button></div>' : `<div class="lin">${sino()}<button class="lk eu" data-a="perfil">${avatar(eu, eu?.nome || '')}<span>Meu perfil</span></button></div>`) : `<div class="lin">${ADM ? '' : sino()}<button class="lk" data-a="secao" data-x="${SECAO[tipo()]}">${{ S: 'Todos os grupos', T: 'Todos os torneios', R: 'Voltar ao ranking' }[tipo()]}</button></div>`) : ''}</div></div>` + (estado !== 'ok' ? '' : semEvento ? topoInicio() : topoEvento());
+  if (estado === 'ok') Cena.poe($('#cena'), ADM ? 'O que você quer organizar?' : eu ? `Oi, ${eu.nome.split(' ')[0]}! O que você quer jogar?` : 'Complete o seu cadastro para se inscrever.');
   if (estado !== 'ok') {
     vistaChave = ''; $('#v').innerHTML = `<p class="vazio">${{ carregando: 'Carregando os eventos…', demora: 'Está demorando para carregar. Confira a internet: a tela aparece sozinha quando a conexão voltar.',
       fechado: 'Esta tela é só dos organizadores do Japa Beach Tennis. Para entrar, o dono precisa convidar você como editor.', erro: 'Não consegui abrir os dados. Confira a internet, feche e abra de novo.' }[estado]}</p>`;
@@ -198,7 +199,7 @@ function pinta() {
   if (!ADM) document.querySelectorAll('#topo [data-a], #v [data-a]').forEach(b => { if (!LIVRE.has(b.dataset.a)) { if (/jg|cj|areia|nm/.test(b.className)) { b.removeAttribute('data-a'); b.disabled = true; } else b.remove(); } });
   if (pendente && (!pendente.id || (ev?.id === pendente.id && prontos.size === 3))) { const p = pendente; pendente = null; mostra(p.t, p.x, p.vals); }
 }
-const topoInicio = () => rota.t === 'inicio' ? `<div class="faixa"><div class="in"><h1>Japa Beach</h1><p>${ADM ? 'Escolha o que você quer organizar.' : eu ? `Oi, ${h(eu.nome.split(' ')[0])}! Escolha um evento e se inscreva.` : 'Complete o seu cadastro para se inscrever.'}</p>${ADM ? '<div class="lin"><button class="btn b" data-a="visao">Ver como atleta</button><button class="btn b" data-a="envio">Avisos no celular</button></div>' : ''}</div></div>`
+const topoInicio = () => rota.t === 'inicio' ? '<div id="cena"></div>'
   : `<div class="faixa"><div class="in lin esp"><h1>${{ cadastros: 'Cadastros', temporada: `Ranking ${T.periodo(cfg().meses, passo, new Date()).nome}`, super: 'Super 8', torneios: 'Torneios' }[rota.t]}</h1><div class="lin">${rota.t === 'cadastros' ? '' : `<button class="btn" data-a="novo">${NOVO[tipoNovo()]}</button>`}<button class="btn b" data-a="inicio">Voltar ao início</button></div></div></div>`;
 function topoEvento() {
   const js = lista(), f = js.filter(j => j.res).length;
@@ -207,12 +208,14 @@ function topoEvento() {
     <nav aria-label="Partes do evento"><div class="in">${ABAS.map(([k, n]) => [k, tor() && k === 'classificacao' ? 'Tabela' : !ADM && k === 'inscritos' ? 'Inscrição' : n]).map(([k, n]) => `<button data-a="aba" data-x="${k}" aria-current="${rota.aba === k}">${n}</button>`).join('')}</div></nav>`;
 }
 const cartaoEv = (e, comTipo) => `<button class="ev" data-a="evento" data-x="${h(e.id)}"><b>${h(e.nome)}</b><span>${comTipo === true ? { S: 'Super 8. ', T: 'Torneio. ', R: 'Ranking. ' }[tipo(e)] : ''}${dataBR(e.data)}, ${h(e.hora)}</span>${tipo(e) === 'S' && e.abertas ? `<span>${abertas(e).map(nomeCat).join(', ')}</span>` : ''}<span>${(n => n ? plural(n, 'categoria sorteada', 'categorias sorteadas') : 'Recebendo inscrições')(Object.values(e.draws).filter(Boolean).length)}</span></button>`;
+const FOTO = Object.fromEntries([['temporada', 'R', 'ranking'], ['super', 'S', 'super'], ['torneios', 'T', 'torneios']].map(([k, c, f]) => [k, ['c-' + c, `<img src="foto-${f}.jpg" alt="">`]]));
 function telaInicio() {
   const hoje = hojeISO(), prox = eventos.filter(e => e.data >= hoje).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)).slice(0, 6), quantos = t => eventos.filter(e => tipo(e) === t).length;
   return `<div class="tres">${[['super', 'Super 8', 'Inscrição individual, de 4 a 24 pessoas. O parceiro muda a cada rodada.', (n => n ? plural(n, 'grupo', 'grupos') : 'Nenhum grupo ainda')(quantos('S'))],
     ['temporada', 'Ranking', 'Etapas próprias, com pontos somados por categoria.', (n => n ? plural(n, 'etapa', 'etapas') : 'Nenhuma etapa ainda')(quantos('R'))],
     ['torneios', 'Torneio', 'Duplas inscritas juntas, com grupos e mata-mata.', (n => n ? plural(n, 'torneio', 'torneios') : 'Nenhum torneio ainda')(quantos('T'))]]
-    .map(([k, n, d, s]) => `<button data-a="secao" data-x="${k}"><b>${n}</b><span>${d}</span><small>${s}</small></button>`).join('')}</div>
+    .map(([k, n, d, s]) => `<button class="${FOTO[k][0]}" data-a="secao" data-x="${k}">${FOTO[k][1]}<b>${n}</b><span>${d}</span><small>${s}</small></button>`).join('')}</div>
+    <div class="lin"><button class="btn b" data-a="visao">Ver como atleta</button><button class="btn b" data-a="envio">Avisos no celular</button></div>
     ${prox.length ? `<h2>Próximos eventos</h2><div class="evs">${prox.map(e => cartaoEv(e, true)).join('')}</div>` : ''}`;
 }
 function telaLista() {
@@ -230,7 +233,6 @@ const comecou = e => Date.now() >= dataDe(e.data, e.hora).getTime();
 const emDuplaEv = e => tor(e);
 const preco = e => e.valor ? `${reais(e.valor)} por pessoa` : 'Grátis';
 const proximos = () => eventos.filter(e => e.data >= hojeISO()).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
-const cartaoAt = e => `<button class="ev" data-a="evento" data-x="${h(e.id)}"><b>${h(e.nome)}</b><span>${{ S: 'Super 8, individual', T: 'Torneio de duplas', R: `Ranking, ${emDuplaEv(e) ? 'em duplas' : 'individual'}` }[tipo(e)]}</span><span>${dataBR(e.data)}, ${h(e.hora)}</span><span>${preco(e)}</span>${valendo(e).map(i => `<strong>${nomeCat(chaveCat(i))}: ${situacao(i, e)}</strong>`).join('')}</button>`;
 // ---------- meus jogos e avisos ----------
 // Eventos sorteados em que a pessoa joga: acompanha a cópia pública de cada um, mesmo com outro evento aberto na tela.
 let vistas = {}, soltaVistas = {}, avisos = [];
@@ -363,28 +365,27 @@ async function enviaAvisos() {
   } finally { enviando = false; }
 }
 
+// Ao abrir, só as três opções. Inscrição, jogos e resultados ficam dentro de cada uma.
 function inicioAtleta() {
-  const l = proximos(), meu = l.filter(e => valendo(e).length), ant = eventos.filter(e => e.data < hojeISO()).slice(0, 12);
-  const opcao = (t, n, d, vazio) => { const q = l.filter(e => tipo(e) === t).length; return `<button data-a="secao" data-x="${SECAO[t]}"><b>${n}</b><span>${d}</span><small>${q ? t === 'S' ? plural(q, 'grupo', 'grupos') : plural(q, 'próximo evento', 'próximos eventos') : vazio}</small></button>`; };
-  return `${eu ? '' : '<div class="sorteio"><h2>Complete o seu cadastro</h2><p>Falta pouco: nome, telefone e CPF. A foto é opcional.</p><div><button class="btn" data-a="perfil">Preencher cadastro</button></div></div>'}
-    ${meu.filter(e => e.data === hojeISO()).map(e => telaMeus(e, true)).join('')}
-    ${convitePush()}<div class="tres">${opcao('S', 'Super 8', 'Escolha o grupo e a categoria. A inscrição é individual e o parceiro muda a cada rodada.', 'Nenhum grupo aberto agora')}${opcao('R', 'Ranking', 'Etapas que valem pontos e a classificação de cada categoria.', 'Ver a classificação')}${opcao('T', 'Torneios', 'Inscrição em dupla, com grupos e mata-mata.', 'Nenhum torneio marcado agora')}</div>
-    ${meu.filter(e => e.data !== hojeISO()).map(e => telaMeus(e, true)).join('')}
-    ${meu.length ? `<h2>Minhas inscrições</h2><div class="evs">${meu.map(cartaoAt).join('')}</div>` : ''}
-    <h2>${meu.length ? 'Outros eventos' : 'Próximos eventos'}</h2>${l.length > meu.length ? `<div class="evs">${l.filter(e => !meu.includes(e)).map(cartaoAt).join('')}</div>` : `<p class="vazio">${meu.length ? 'Nenhum outro evento aberto agora.' : 'Nenhum evento aberto agora. Quando o Japa abrir um, ele aparece aqui.'}</p>`}
-    ${ant.length ? `<h2>Já aconteceram</h2><div class="evs">${ant.map(e => cartaoEv(e, true)).join('')}</div>` : ''}`;
+  const l = proximos();
+  const opcao = (t, n, d, vazio) => { const q = l.filter(e => tipo(e) === t), m = q.filter(e => valendo(e).length); return `<button class="${FOTO[SECAO[t]][0]}" data-a="secao" data-x="${SECAO[t]}">${FOTO[SECAO[t]][1]}<b>${n}</b><span>${d}</span><small>${m.some(e => e.data === hojeISO()) ? 'Você joga hoje' : m.length ? 'Você está inscrito' : q.length ? t === 'S' ? plural(q.length, 'grupo aberto', 'grupos abertos') : t === 'T' ? plural(q.length, 'torneio marcado', 'torneios marcados') : plural(q.length, 'etapa marcada', 'etapas marcadas') : vazio}</small></button>`; };
+  return `<div class="tres">${opcao('R', 'Ranking', 'Etapas que valem pontos e a classificação de cada categoria.', 'Ver a classificação')}${opcao('S', 'Super 8', 'Inscrição individual. O parceiro muda a cada rodada.', 'Nenhum grupo aberto agora')}${opcao('T', 'Torneios', 'Inscrição em dupla, com grupos e mata-mata.', 'Nenhum torneio marcado agora')}</div>`;
 }
-// Um grupo do Super 8: a pessoa toca na categoria e já vai para a inscrição.
+// Um evento na lista: a pessoa toca na categoria e já vai para a inscrição.
 function cartaoGrupo(e) {
-  const pode = livresPara(e), i = k => valendo(e).find(y => chaveCat(y) === k);
-  return `<section class="grupo"><h3>${h(e.nome)}</h3><p>${dataBR(e.data)}, ${h(e.hora)}. ${preco(e)}</p>${pode.length ? '<p><b>Escolha a categoria para se inscrever:</b></p>' : ''}
+  const pode = livresPara(e), i = k => valendo(e).find(y => chaveCat(y) === k), dentro = valendo(e).length;
+  return `<section class="grupo"><h3>${h(e.nome)}</h3><p>${dataBR(e.data)}, ${h(e.hora)}. ${preco(e)}${tipo(e) === 'S' ? '' : `. ${emDuplaEv(e) ? 'Em duplas' : 'Individual'}`}</p>${pode.length ? '<p><b>Escolha a categoria para se inscrever:</b></p>' : ''}
     <div class="cats">${abertas(e).map(k => pode.includes(k) ? `<button data-a="entrarCat" data-x="${h(e.id)}" data-y="${k}">${nomeCat(k)}<small>Inscrição aberta</small></button>` : `<span class="cat ${i(k) ? 'minha' : ''}">${nomeCat(k)}<small>${i(k) ? situacao(i(k), e) : e.draws[k] ? 'Jogos já sorteados' : 'Inscrição encerrada'}</small></span>`).join('')}</div>
-    <div><button class="btn b" data-a="evento" data-x="${h(e.id)}">Ver o grupo</button></div></section>`;
+    <div><button class="btn ${dentro ? '' : 'b'}" data-a="evento" data-x="${h(e.id)}">${dentro ? 'Ver minha inscrição' : { S: 'Ver o grupo', T: 'Ver o torneio', R: 'Ver a etapa' }[tipo(e)]}</button></div></section>`;
+}
+// Os jogos da pessoa e as inscrições abertas de um tipo de evento.
+function abertosDe(t) {
+  const l = proximos().filter(e => tipo(e) === t);
+  return `${l.filter(e => valendo(e).length).map(e => telaMeus(e, true)).join('')}${convitePush()}<h2>${{ S: 'Grupos', T: 'Torneios', R: 'Próximas etapas' }[t]}</h2>${l.length ? `<div class="evs">${l.map(cartaoGrupo).join('')}</div>` : `<p class="vazio">${{ S: 'Nenhum grupo aberto', T: 'Nenhum torneio marcado', R: 'Nenhuma etapa marcada' }[t]} agora. Quando o Japa abrir, aparece aqui.</p>`}`;
 }
 function listaAtleta() {
-  const t = tipoNovo(), l = proximos().filter(e => tipo(e) === t), ant = eventos.filter(e => tipo(e) === t && e.data < hojeISO()).slice(0, 12);
-  return `<h2>${t === 'S' ? 'Grupos' : 'Próximos'}</h2>${l.length ? `<div class="evs">${l.map(t === 'S' ? cartaoGrupo : cartaoAt).join('')}</div>` : `<p class="vazio">Nenhum ${t === 'T' ? 'torneio marcado' : 'grupo aberto'} agora. Quando o Japa abrir um, ele aparece aqui.</p>`}
-    ${ant.length ? `<h2>Já aconteceram</h2><div class="evs">${ant.map(e => cartaoEv(e)).join('')}</div>` : ''}`;
+  const t = tipoNovo(), ant = eventos.filter(e => tipo(e) === t && e.data < hojeISO()).slice(0, 12);
+  return `${abertosDe(t)}${ant.length ? `<h2>Já aconteceram</h2><div class="evs">${ant.map(e => cartaoEv(e)).join('')}</div>` : ''}`;
 }
 // Categorias em que dá para se inscrever agora: abertas, sem sorteio e em que a pessoa ainda não está.
 const livresPara = (e = ev) => comecou(e) ? [] : abertas(e).filter(k => !e.draws[k] && !valendo(e).some(i => chaveCat(i) === k));
@@ -447,7 +448,7 @@ function telaTemporada() {
   const c = cfg(), p = T.periodo(c.meses, passo, new Date());
   if (!etapas || etapas.ini !== p.ini || etapas.fim !== p.fim) buscaEtapas().catch(e => { console.error(e); erroLeitura(); });
   const opcoesM = `<div class="mods" role="group" aria-label="Forma de pontuar">${Object.entries(MODELOS).map(([k, [n, d]]) => `<button data-a="modelo" data-x="${k}" aria-pressed="${k === c.modelo}"><b>${n}</b>${d}</button>`).join('')}</div>`;
-  const barra = `<div class="lin"><button class="btn b" data-a="passo" data-x="-1">Período anterior</button>${passo < 1 ? '<button class="btn b" data-a="passo" data-x="1">Próximo período</button>' : ''}<button class="btn b" data-a="ajusteRank">Ajustar regras</button></div>`;
+  const barra = `${ADM ? '' : abertosDe('R') + '<h2>Classificação</h2>'}<div class="lin"><button class="btn b" data-a="passo" data-x="-1">Período anterior</button>${passo < 1 ? '<button class="btn b" data-a="passo" data-x="1">Próximo período</button>' : ''}<button class="btn b" data-a="ajusteRank">Ajustar regras</button></div>`;
   if (!etapas.l) return `${barra}${telaEtapas(p)}<p class="vazio">Somando os resultados…</p>`;
   const { demo, ks, k, et, lista: l } = dadosRank();
   if (demo && !ADM) return `${barra}${telaEtapas(p)}<p class="vazio">Nenhuma etapa terminou neste período.</p><p class="nota">${regraRank(c)}</p>`;
@@ -459,8 +460,9 @@ function telaTemporada() {
     ${ADM ? `<div><h2 style="padding-bottom:12px">Forma de pontuar</h2>${opcoesM}</div>` : ''}`;
 }
 function telaEtapas(p) {
-  const l = eventos.filter(e => etapa(e) && e.data >= p.ini && e.data <= p.fim);
-  return `<h2>Etapas</h2>${l.length ? `<div class="evs">${l.map(e => cartaoEv(e)).join('')}</div>` : `<div class="sorteio"><p>${p.nome.length > 4 ? 'Este período' : p.nome} ainda não tem etapas. ${ADM ? 'Crie uma: quando todos os jogos de uma categoria terminarem, os pontos entram sozinhos. Super 8 e Torneio não contam aqui.' : ''}</p></div>`}`;
+  const l = eventos.filter(e => etapa(e) && e.data >= p.ini && e.data <= p.fim && (ADM || e.data < hojeISO()));
+  if (!ADM && !l.length) return '';
+  return `<h2>${ADM ? 'Etapas' : 'Etapas que já aconteceram'}</h2>${l.length ? `<div class="evs">${l.map(e => cartaoEv(e)).join('')}</div>` : `<div class="sorteio"><p>${p.nome.length > 4 ? 'Este período' : p.nome} ainda não tem etapas. ${ADM ? 'Crie uma: quando todos os jogos de uma categoria terminarem, os pontos entram sozinhos. Super 8 e Torneio não contam aqui.' : ''}</p></div>`}`;
 }
 
 function telaInscritos() {
@@ -815,7 +817,7 @@ const ENVIA = {
     if (!eu && !document.getElementById('aceite').checked) return erro('Marque a autorização para continuar.');
     const novo = !eu, antes = eu?.foto || '', foto = await sobeFoto(fotos[''], antes, EU), cod = eu?.cod || await N.novoCodigo();
     await salva('pessoas/' + EU, { ...r.p, foto, cod }); eu = { ...r.p, foto, cod }; if (antes && antes !== foto) await largaFoto(antes);
-    fecha(); avisar(novo ? 'Cadastro pronto. Agora é só escolher um evento.' : 'Perfil salvo.'); pinta();
+    fecha(); avisar(novo ? 'Cadastro pronto. Agora é só escolher o que jogar.' : 'Perfil salvo.'); pinta();
   },
   async excluirConta() {
     if (Object.keys(meus).some(id => { const e = eventos.find(y => y.id === id); return e && !comecou(e) && valendo(e).length; })) return erro('Você tem inscrição aberta. Cancele ou fale com a administração antes de excluir a conta.');
